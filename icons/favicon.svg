@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-4 -4 142 142">
+<!-- The star of the loading screen from the front, same shape and 20px padding for its 102px size (16px there), with the TV look: glow, coloured edges, picture lines -->
+<defs><g id="s" stroke-width="2.5" stroke-linejoin="round"><path d="M114.5 67L76.5 57.5L67 19.5L57.5 57.5L19.5 67L57.5 76.5L67 114.5L76.5 76.5z" fill="none"/><path d="M67 67L114.5 67 76.5 57.5zM67 67L67 19.5 57.5 57.5zM67 67L19.5 67 57.5 76.5zM67 67L67 114.5 76.5 76.5z" stroke="none"/></g>
+<filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+<radialGradient id="v" r=".72"><stop offset=".6" stop-opacity="0"/><stop offset="1" stop-opacity=".45"/></radialGradient>
+<pattern id="l" x="-4" y="-4" width="142" height="8.875" patternUnits="userSpaceOnUse"><rect y="4.4375" width="142" height="4.4375" fill-opacity="0.35"/></pattern></defs>
+<rect x="-4" y="-4" width="142" height="142" rx="22" fill="#1a1c1a"/>
+<use xlink:href="#s" fill="#e8e8e8" stroke="#e8e8e8" filter="url(#g)" opacity=".75"/>
+<use xlink:href="#s" x="-1.6" fill="#ff6040" stroke="#ff6040" opacity=".6"/><use xlink:href="#s" x="1.6" fill="#40d8ff" stroke="#40d8ff" opacity=".6"/>
+<path d="M67 67L76.5 57.5 67 19.5zM67 67L57.5 57.5 19.5 67zM67 67L57.5 76.5 67 114.5zM67 67L76.5 76.5 114.5 67z" fill="#1a1c1a" opacity=".65"/>
+<use xlink:href="#s" fill="#f4f4f4" stroke="#f4f4f4"/>
+<rect x="-4" y="-4" width="142" height="142" rx="22" fill="url(#l)"/><rect x="-4" y="-4" width="142" height="142" rx="22" fill="url(#v)"/>
+</svg>

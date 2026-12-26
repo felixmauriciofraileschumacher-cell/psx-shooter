@@ -1,0 +1,14 @@
+# Only the files the game needs go online. Everything else (notes, reference photos, raw sounds, tests) stays on this Mac.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/start-game.html
+!/manifest.webmanifest
+!/sw.js
+!/js/
+!/lib/
+!/fonts/
+!/icons/
+/icons/*-review.png
+.DS_Store

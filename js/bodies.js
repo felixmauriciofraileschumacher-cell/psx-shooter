@@ -1,0 +1,86 @@
+// Enemy bodies on screen: walking, flinching, dying and the rifle they drop. Rules live in enemies.js.
+const BODY_FALL = { time: 0.52, headTime: 0.4, land: 0.85 };   // seconds to fall, faster after a head hit; when the thud plays (share of the fall)
+// Which way to fall. Away from the bullet if there is room, otherwise another way, otherwise slump on the spot.
+function chooseFall(t) {
+  const [dx, , dz] = t.hurt.dir, c = Math.cos(t.rot), s = Math.sin(t.rot), front = dx * s + dz * c, right = dx * c - dz * s;   // the bullet's direction as the enemy sees it
+  const ways = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0] };
+  const room = ([x, z]) => {
+    const wx = x * c + z * s, wz = -x * s + z * c;
+    for (const side of [-0.22, 0, 0.22]) for (const h of [0.12, 0.5]) if (shootRay([t.x - wz * side, t.y + h, t.z + wx * side], [wx, 0, wz], true).t < 1.85) return false;
+    for (const far of [0.8, 1.6]) if (Math.abs(shootRay([t.x + wx * far, t.y + 0.5, t.z + wz * far], [0, -1, 0], true).t - 0.5) > 0.08) return false;   // not over a step or an edge
+    return true;
+  };
+  const score = { back: -front, front: front + (t.hurt.part === 'legs' ? 0.9 : 0.1), left: -right, right }; for (const k in score) score[k] += Math.random() * 0.7;
+  return Object.keys(ways).sort((a, b) => score[b] - score[a]).find(k => room(ways[k])) || 'slump';
+}
+function makeBodies(scene, art, blood) {
+  const clamp = v => Math.max(0, Math.min(1, v)), smooth = v => { v = clamp(v); return v * v * (3 - 2 * v); };
+  const HIP = PERSON.hip, GUN_AT = PERSON.gunAt, DROP = 0.01;
+  targets.forEach((t, i) => {
+    const m = t.mesh = new THREE.Group(); m.rotation.order = 'YXZ'; scene.add(m);
+    t.body = { ...makePerson(m, art, i % 3, i % 2), stride: 0, dead: 0, fall: null, drop: null, jolt: 0, time: i * 1.7 };
+  });
+  const bend = (leg, a, b) => { leg.thigh.rotation.x = -a; leg.shin.rotation.x = b; };     // a: knee forward, b: heel back
+
+  function dropRifle(t) {
+    const b = t.body, g = b.rifle; scene.updateMatrixWorld(true); scene.attach(g);
+    const [dx, , dz] = t.hurt.dir, away = 0.5 + Math.random() * 0.5, side = Math.random() < 0.5 ? 1 : -1;
+    const e = new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ');
+    b.drop = { v: [dx * away + Math.sin(t.rot) * 0.5, 0.7 + Math.random() * 0.4, dz * away + Math.cos(t.rot) * 0.5], spin: [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 4, side * 4], flat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, e.y + (Math.random() - 0.5) * 1.6, side * Math.PI / 2, 'YXZ')), hit: 0, rest: false };
+  }
+  function moveRifle(t, dt) {
+    const d = t.body.drop, g = t.body.rifle, p = g.position; if (d.rest) return;
+    const flatSpeed = Math.hypot(d.v[0], d.v[2]);
+    if (flatSpeed > 0.01 && shootRay([p.x, p.y, p.z], [d.v[0] / flatSpeed, 0, d.v[2] / flatSpeed], true).t < 0.5 + flatSpeed * dt) d.v[0] = d.v[2] = 0;     // stop at walls
+    d.v[1] -= 9.8 * dt; p.x += d.v[0] * dt; p.y += d.v[1] * dt; p.z += d.v[2] * dt;
+    const floor = p.y + 0.4 - shootRay([p.x, p.y + 0.4, p.z], [0, -1, 0], true).t + 0.03;
+    if (p.y <= floor && d.v[1] < 0) {
+      p.y = floor; if (d.hit < 2) life.events.push({ type: 'clatter', from: t, soft: d.hit }); d.hit++;
+      if (d.hit > 2) d.v = [0, 0, 0]; else { d.v[1] *= -0.28; d.v[0] *= 0.45; d.v[2] *= 0.45; }
+    }
+    if (d.hit) { g.quaternion.slerp(d.flat, 1 - Math.exp(-16 * dt)); if (d.hit > 2 && g.quaternion.angleTo(d.flat) < 0.01) { g.quaternion.copy(d.flat); d.rest = true; } }
+    else { g.rotateX(d.spin[0] * dt); g.rotateY(d.spin[1] * dt); g.rotateZ(d.spin[2] * dt); }
+  }
+  function reset(t) {
+    const b = t.body; b.arms.add(b.rifle); b.rifle.position.set(...GUN_AT); b.rifle.rotation.set(0, 0, 0); b.dead = b.jolt = 0; b.bleed = false; b.fall = b.drop = null;
+    for (const g of [b.torso, b.head, b.armL, b.armR, b.arms]) g.rotation.set(0, 0, 0); b.hips.position.y = HIP; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
+  }
+  function pose(t, dt) {
+    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.lie = Math.random(); b.from = b.arms.rotation.x; dropRifle(t); }
+    const was = b.dead, total = t.hurt.part === 'head' ? BODY_FALL.headTime : BODY_FALL.time; b.dead += dt;
+    const k = b.dead / total; if (was / total < BODY_FALL.land && k >= BODY_FALL.land) { life.events.push({ type: 'thud', from: t }); b.bleed = true; }
+    if (b.bleed && k >= 1.1) { b.bleed = false; m.updateMatrixWorld(true); blood.pool(t); }
+    const slump = b.fall === 'slump', buckle = clamp(k / 0.75) ** 1.7, topple = clamp((k - 0.08) / 0.92) ** 2.8, limp = smooth((k - 0.1) / 0.7), after = Math.max(0, k - 1), bounce = Math.exp(-after * 9) * Math.sin(after * 16) * 0.05;
+    // the knees give way first, then straighten a little as the body lies down
+    const knee = slump ? 1.35 * buckle : 1.0 * buckle * (1 - 0.65 * topple), extra = [0.25 + b.lie * 0.4, -0.15 + b.lie * 0.2];
+    b.legs.forEach((l, i) => bend(l, Math.max(0, knee + (b.fall === 'front' ? -knee * topple : extra[i] * limp)), 2 * knee * (b.fall === 'front' ? 1 - 0.7 * topple : 1) + Math.max(0, extra[i]) * limp));
+    b.hips.position.y = slump ? HIP - (HIP - 0.2) * buckle ** 1.3 : HIP * Math.cos(knee);
+    b.limbs.forEach(l => { l.up.quaternion.slerpQuaternions(l.held[0], l.loose[0], limp); l.fore.quaternion.slerpQuaternions(l.held[1], l.loose[1], limp); });      // the elbows relax
+    const turn = Math.PI / 2 * topple - bounce * topple; m.rotation.set(0, t.rot, 0);
+    if (b.fall === 'back') m.rotation.x = -turn; if (b.fall === 'front') m.rotation.x = turn; if (b.fall === 'left') m.rotation.z = turn; if (b.fall === 'right') m.rotation.z = -turn;
+    const side = b.fall === 'left' || b.fall === 'right'; m.position.set(t.x, t.y + (slump ? 0 : (side ? 0.28 : 0.14) * topple), t.z);
+    b.torso.rotation.x = slump ? 0.75 * limp : b.fall === 'back' ? 0.35 * buckle * (1 - topple) : b.fall === 'front' ? 0.3 * buckle * (1 - topple) : 0.3 * limp; b.torso.rotation.y = (b.lie - 0.5) * 0.4 * limp;
+    b.head.rotation.x = slump ? 0.7 * limp : b.fall === 'back' ? -0.25 * limp : 0.15 * limp; b.head.rotation.z = (b.lie - 0.5) * 1.1 * limp;
+    // the arms let go and spread
+    b.arms.rotation.x = b.from + ((slump ? 1.1 : b.fall === 'back' ? 0.1 : 1.2) - b.from) * limp;
+    b.armL.rotation.y = -(b.fall === 'back' ? 1.55 : 0.35) * limp; b.armR.rotation.y = (b.fall === 'back' ? 1.5 : 0.5) * limp;
+    if (side) { b.armL.rotation.y = b.fall === 'left' ? 0 : -0.3 * limp; b.armR.rotation.y = b.fall === 'right' ? 0 : 0.3 * limp; b.torso.rotation.y *= 0.4; }
+    if (b.fall === 'back') { b.arms.rotation.x = b.from * (1 - limp); b.armL.rotation.z = 1.5 * limp; b.armR.rotation.z = -1.5 * limp; }     // palms flat
+  }
+  return {
+    update(dt) {
+      for (const t of targets) {
+        const b = t.body, m = t.mesh; if (t.backup) m.visible = !t.absent; if (t.absent) { if (b.fall) reset(t); continue; }
+        if (t.down) { if (b.dead < 3) pose(t, dt); moveRifle(t, dt); continue; }
+        if (b.fall) reset(t);
+        m.position.set(t.x, t.y, t.z); m.rotation.set(0, t.rot, 0);
+        b.stride += t.moving * 4.2 * dt; const sw = t.moving ? Math.sin(b.stride) : 0, on = t.moving ? 1 : 0, ease = 1 - Math.exp(-14 * dt);
+        b.legs.forEach((l, i) => { const s = i ? -sw : sw, c = Math.cos(b.stride) * (i ? -1 : 1); const ready = (1 - on) * t.raise, step = i ? 0.3 : -0.2; l.thigh.rotation.x += (-s * 0.5 - ready * (step + 0.12) - l.thigh.rotation.x) * ease; l.shin.rotation.x += (on * Math.max(0, c) * 0.8 + ready * 0.3 - l.shin.rotation.x) * ease; });      // in a fight they stand with one foot forward
+        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012; b.hips.position.y = HIP - on * 0.025 * (1 - Math.abs(Math.cos(b.stride))) - (1 - on) * t.raise * 0.035;
+        if (t.jolt) { b.jolt = 1; t.jolt = false; } b.jolt *= Math.exp(-7 * dt);
+        b.torso.rotation.x = on * 0.06 + t.raise * 0.09 + breath - b.jolt * 0.28; b.torso.rotation.y = on * sw * 0.07 + b.jolt * 0.3; b.head.rotation.x = b.jolt * 0.35 - t.raise * 0.06; b.head.rotation.z = -t.raise * 0.14; b.head.rotation.y = (1 - t.raise) * Math.sin(b.time * 0.6) * 0.3;
+        b.arms.rotation.x = 0.75 * (1 - t.raise) - t.pitch * t.raise - t.raise * 0.09 + b.jolt * 0.35;
+      }
+    },
+  };
+}

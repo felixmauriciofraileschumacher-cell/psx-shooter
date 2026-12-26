@@ -1,0 +1,106 @@
+// Touch controls for phones. Only there on touch screens, or with ?touch behind the address to try them with a mouse.
+// Layout from the user's Figma file "PSX Shooter", frame "Touch layout- General", 844 x 390.
+const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches || /[?&]touch\b/.test(location.search);
+// look: degrees the view turns per pixel of your thumb, at sensitivity 7. glue: seconds the gun stays up after letting go of aim-and-shoot. wait: seconds a quick tap on it waits for the gun to be up. dead: part of the stick without effect. push: how far the knob moves, in pixels
+const THUMB = { look: 0.3, glue: 0.5, wait: 1.2, dead: 0.14, push: 46 };
+// left or right: distance to that side, top: in the frame of 390 high, size, icon and its size, all in pixels of the design. The names are those of the layers
+const PADS = [
+  { id: 'walking-pad', left: 54, top: 212, size: 124 },
+  { id: 'fire', left: 24, top: 140, size: 64, icon: 'bullet-solid', of: 24 },
+  { id: 'aim', right: 24, top: 120, size: 64, icon: 'reticle', on: 'reticle-solid', of: 24 },
+  { id: 'ads-switch', right: 24, top: 56, size: 48, icon: 'laser', on: 'laser-solid', of: 24 },
+  { id: 'night', right: 84, top: 56, size: 48, icon: 'moon', on: 'moon-solid', of: 24 },      // not in the design: only at night, with the moon of the menu for now
+  { id: 'aim-and-fire', right: 125, top: 216, size: 94, icon: 'aim-fire-solid', of: 48 },
+  { id: 'run', right: 24, top: 243, size: 48, icon: 'running-solid', of: 24 },
+  { id: 'crouch', right: 96, top: 318, size: 48, icon: 'crouching-solid', of: 24 },
+  { id: 'reload-inspect', right: 200, top: 318, size: 48, icon: 'reload-solid', of: 24 },
+];
+const WIDE = new Set(['reload-solid', 'aim-fire-solid', 'scope-change', 'scope-change-solid']);      // icons of 19 pixels, the others have 15
+
+// game: { mouse, turn(x, y) in pixels, key(type, code), pause(), swap() }
+function makeTouch(game) {
+  const root = document.createElement('div'); root.id = 'touch'; root.hidden = true;
+  const style = document.createElement('style'); style.textContent = `
+#touch{position:fixed;inset:0;z-index:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;color:#fff;--l:max(0px,env(safe-area-inset-left) - 14px);--r:max(0px,env(safe-area-inset-right) - 14px)}
+#touch .pad{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px solid #fff3;background:#0003;border-radius:999px}
+#touch .pad.on{background:#0006;border-color:#fffc}#touch .pad.down{background:#fff4}
+#touch img{display:block;pointer-events:none;filter:brightness(1.24)}#touch #walking-pad{border-color:#fff3;background:#0003}
+#knob{width:calc(48px*var(--u));height:calc(48px*var(--u));border-radius:999px;background:#d9d9d9;pointer-events:none}
+#touch-menu{position:absolute;left:50%;bottom:calc(24px*var(--u));transform:translateX(-50%);display:flex;gap:4px}#touch .pad.box{position:static;border-radius:0;height:calc(44px*var(--u));min-width:calc(44px*var(--u))}
+#weapon-switch,#act{font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;white-space:nowrap}#touch #weapon-switch{padding:0 calc(12px*var(--u))}
+#touch #act{left:50%;top:64%;transform:translateX(-50%);flex-direction:column;gap:6px;min-height:calc(44px*var(--u));padding:8px 16px;border-radius:0;border-color:#fffc;background:linear-gradient(90deg,#fff5 var(--held,0%),#0000 0),#0006}#act small{font-size:1em;opacity:.65}
+#touch [hidden]{display:none!important}#turn{display:none}
+.touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
+.touch #gunpic{right:auto!important;left:50%;transform:translateX(-50%);bottom:78px!important}.touch.asking #gunpic{visibility:hidden}
+@media (orientation:portrait){.touch #turn{display:grid;place-content:center;position:fixed;inset:0;z-index:4;padding:24px;text-align:center;background:#121212;color:#d0d0d0;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace}}`;
+  document.head.append(style); document.documentElement.classList.add('touch');
+  const make = (id, cls, to = root) => { const e = document.createElement('div'); e.id = id; e.className = cls; to.append(e); return e; }, el = {}, img = {};
+  for (const p of PADS) { const e = el[p.id] = make(p.id, 'pad'); e.setAttribute('role', 'button'); e.setAttribute('aria-label', p.id.replace(/-/g, ' ')); if (p.icon) { const i = img[p.id] = new Image(); i.alt = ''; i.draggable = false; e.append(i); } }
+  root.addEventListener('error', e => { const i = e.target, n = +(i.dataset.again || 0); if (n < 3) { i.dataset.again = n + 1; setTimeout(() => { i.src = i.src.split('?')[0] + '?' + (n + 1); }, 400 * (n + 1)); } }, true);      // an icon that got lost on the way is fetched again
+  const knob = document.createElement('div'); knob.id = 'knob'; el['walking-pad'].append(knob);
+  const bar = make('touch-menu', ''), pause = el.pause = make('pause-menu', 'pad box', bar), name = el.swap = make('weapon-switch', 'pad box', bar), act = el.act = make('act', 'pad'), turn = document.createElement('div');
+  img.pause = new Image(); img.pause.alt = ''; pause.append(img.pause); turn.id = 'turn'; turn.textContent = 'Turn your phone sideways'; document.body.append(root, turn);
+
+  // icons: every pixel of the drawing covers a whole number of screen pixels, as close as possible to the size in the design
+  let u = 1; const shown = {};
+  const icon = (id, file, of) => { const n = WIDE.has(file) ? 19 : 15, d = devicePixelRatio || 1, s = Math.max(1, Math.round(of * u * d / n)) * n / d; if (shown[id] === file + s) return; shown[id] = file + s; img[id].src = `icons/${file}.svg`; img[id].style.width = img[id].style.height = s + 'px'; };
+  function size() {
+    u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; root.style.setProperty('--u', u); root.style.setProperty('--label', Math.max(1, Math.round(12 * u * d / 10)) * 10 / d + 'px');
+    for (const p of PADS) { const c = el[p.id].style; c.width = c.height = p.size * u + 'px'; c.bottom = (390 - p.top - p.size) * u + 'px'; if (p.left !== undefined) c.left = `calc(${p.left * u}px + var(--l))`; else c.right = `calc(${p.right * u}px + var(--r))`; if (p.icon) icon(p.id, p.icon, p.of); }
+    icon('pause', 'menu', 24);
+    const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)'; document.body.append(probe); const c = getComputedStyle(probe); me.side = Math.max(parseFloat(c.paddingLeft) || 0, parseFloat(c.paddingRight) || 0); probe.remove();
+  }
+
+  // fingers: what each one does, until it is lifted
+  const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0;
+  const LOOKS = new Set(['look', 'fire', 'aim', 'aim-and-fire']);      // dragging on these turns the view too
+  const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF' };
+  function stick(e) {
+    const b = el['walking-pad'].getBoundingClientRect(), most = THUMB.push * u; let x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; const far = Math.hypot(x, y), k = far > most ? most / far : 1; x *= k; y *= k;
+    knob.style.transform = `translate(${x}px,${y}px)`; const r = Math.min(1, far / most), g = r < THUMB.dead ? 0 : (r - THUMB.dead) / (1 - THUMB.dead) / Math.max(r, 1e-6) / most; me.s = x * g; me.f = -y * g;
+  }
+  function down(e) {
+    e.preventDefault(); if (e.button > 0 || fingers.has(e.pointerId)) return; const hit = e.target.closest('.pad'), what = !hit ? 'look' : Object.keys(el).find(k => el[k] === hit);
+    if (what === 'walking-pad' && [...fingers.values()].some(q => q.what === what)) return;
+    fingers.set(e.pointerId, { what, x: e.clientX, y: e.clientY }); try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } if (hit) hit.classList.add('down');
+    if (what === 'walking-pad') stick(e);
+    if (what === 'fire') { shoot = true; game.mouse.pressed = true; }
+    if (what === 'aim') { aim = !aim; if (aim) run = false; }
+    if (what === 'aim-and-fire') { both = true; want = THUMB.wait; run = false; }
+    if (what === 'run') { run = !run; if (run) aim = false; }
+    if (KEY[what]) game.key('keydown', KEY[what]);
+  }
+  function move(e) {
+    const q = fingers.get(e.pointerId); if (!q) return; e.preventDefault(); if (q.what === 'walking-pad') return stick(e);
+    if (LOOKS.has(q.what)) game.turn(e.clientX - q.x, e.clientY - q.y); q.x = e.clientX; q.y = e.clientY;
+  }
+  function up(e) {
+    const q = fingers.get(e.pointerId); if (!q) return; fingers.delete(e.pointerId); if (el[q.what]) el[q.what].classList.remove('down');
+    if (q.what === 'walking-pad') { me.f = me.s = 0; run = false; knob.style.transform = ''; }
+    if (q.what === 'fire') shoot = false; if (q.what === 'aim-and-fire') both = false;
+    if (KEY[q.what]) game.key('keyup', KEY[q.what]);
+    if (e.type === 'pointerup' && q.what === 'pause') game.pause(); if (e.type === 'pointerup' && q.what === 'swap') game.swap();
+  }
+  root.addEventListener('pointerdown', down); root.addEventListener('pointermove', move); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, up);
+  for (const t of ['touchstart', 'touchmove', 'contextmenu']) root.addEventListener(t, e => e.preventDefault(), { passive: false });      // no scrolling, zooming or long-press menu
+
+  const me = {
+    f: 0, s: 0, side: 0, get run() { return run && me.f > 0.2; }, size,
+    reset(on) { for (const q of fingers.values()) if (el[q.what]) el[q.what].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = 0; aim = run = shoot = both = false; knob.style.transform = ''; root.hidden = !on; },
+    // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot
+    frame(dt) {
+      want = Math.max(0, want - dt); glue = both ? THUMB.glue : Math.max(0, glue - dt); const raise = both || want > 0 || glue > 0, ready = raise && gun.aim > 0.97;
+      if (want > 0 && ready) { game.mouse.pressed = true; want = 0; glue = THUMB.glue; }
+      game.mouse.fire = shoot || (both && ready); game.mouse.aim = aim || raise;
+    },
+    // what the buttons show. v: { dead, atNight, prompt: as for the display in js/hud.js or null, scope: SR-25 in hand }
+    show(v) {
+      const set = (id, on) => el[id].classList.toggle('on', !!on), laser = gun.which === 'pistol' ? gun.small.laser : gun.laser; root.classList.toggle('dead', v.dead); for (const p of PADS) el[p.id].hidden = v.dead || (p.id === 'night' && !v.atNight); bar.hidden = v.dead;
+      set('aim', aim); set('run', run); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on);
+      icon('aim', aim ? 'reticle-solid' : 'reticle', 24); icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24);
+      if (name.textContent !== GUN.name) name.textContent = GUN.name;
+      const p = v.prompt, t = p ? p[1] + '|' + (p[3] || '') : ''; act.hidden = !p; document.documentElement.classList.toggle('asking', !!p); if (p && act.dataset.t !== t) { act.dataset.t = t; act.textContent = p[1]; if (p[3]) { const s = document.createElement('small'); s.textContent = p[3]; act.append(s); } } if (p) act.style.setProperty('--held', (p[2] || 0) * 100 + '%');
+    },
+  };
+  size(); return me;
+}
