@@ -46,6 +46,7 @@ function makeTouch(game) {
 
   // icons: every pixel of the drawing covers a whole number of screen pixels, as close as possible to the size in the design
   let u = 1; const shown = {};
+  const sniper = () => GUN.name === 'SR-25';      // aim-and-shoot works the other way round with it: holding only aims, letting go shoots
   const nextPull = () => { const [least, times, uneven] = THUMB.pull; return Math.max(least, 60 / GUN.rpm * times) * (1 + (Math.random() * 2 - 1) * uneven); };      // uneven, like a real finger
   const icon = (id, file, of) => { const n = WIDE.has(file) ? 19 : 15, d = devicePixelRatio || 1, s = Math.max(1, Math.round(of * u * d / n)) * n / d; if (shown[id] === file + s) return; shown[id] = file + s; img[id].src = `icons/${file}.svg`; img[id].style.width = img[id].style.height = s + 'px'; };
   function size() {
@@ -70,7 +71,7 @@ function makeTouch(game) {
     if (what === 'walking-pad') stick(e);
     if (what === 'fire') { shoot = true; game.mouse.pressed = true; }
     if (what === 'aim') { aim = !aim; if (aim) run = false; }
-    if (what === 'aim-and-fire') { both = true; want = THUMB.wait; run = false; }
+    if (what === 'aim-and-fire') { both = true; const s = fingers.get(e.pointerId).sniper = sniper(); want = s ? want : THUMB.wait; run = false; }
     if (what === 'run') { run = !run; if (run) aim = false; }
     if (KEY[what]) game.key('keydown', KEY[what]);
   }
@@ -81,7 +82,7 @@ function makeTouch(game) {
   function up(e) {
     const q = fingers.get(e.pointerId); if (!q) return; fingers.delete(e.pointerId); if (el[q.what]) el[q.what].classList.remove('down');
     if (q.what === 'walking-pad') { me.f = me.s = 0; run = false; knob.style.transform = ''; }
-    if (q.what === 'fire') shoot = false; if (q.what === 'aim-and-fire') both = false;
+    if (q.what === 'fire') shoot = false; if (q.what === 'aim-and-fire') { both = false; if (q.sniper && sniper() && e.type === 'pointerup') want = THUMB.wait; }      // not when the phone itself ends the touch, such as for a call
     if (KEY[q.what]) game.key('keyup', KEY[q.what]);
     if (e.type === 'pointerup' && q.what === 'pause') game.pause(); if (e.type === 'pointerup' && q.what === 'swap') game.swap();
   }
@@ -91,10 +92,10 @@ function makeTouch(game) {
   const me = {
     f: 0, s: 0, side: 0, get run() { return run && me.f > 0.2; }, size,
     reset(on) { for (const q of fingers.values()) if (el[q.what]) el[q.what].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = pull = 0; aim = run = shoot = both = false; knob.style.transform = ''; root.hidden = !on; },
-    // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot, holding it keeps shooting: on auto like the fire button, on semi with one trigger pull after another
+    // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot, holding it keeps shooting: on auto like the fire button, on semi with one trigger pull after another. With the SR-25 the shot comes when you let go, or as soon as the scope is up after a quick tap
     frame(dt) {
       want = Math.max(0, want - dt); pull = Math.max(0, pull - dt); glue = both ? THUMB.glue : Math.max(0, glue - dt); const raise = both || want > 0 || glue > 0, ready = raise && gun.aim > 0.97;
-      if (ready && (want > 0 || (both && !pull && !(gun.auto && GUN.auto)))) { game.mouse.pressed = true; want = 0; glue = THUMB.glue; pull = nextPull(); }
+      if (ready && (want > 0 || (both && !pull && !sniper() && !(gun.auto && GUN.auto)))) { game.mouse.pressed = true; want = 0; glue = THUMB.glue; pull = nextPull(); }
       game.mouse.fire = shoot || (both && ready); game.mouse.aim = aim || raise;
     },
     // what the buttons show. v: { dead, atNight, prompt: as for the display in js/hud.js or null, scope: SR-25 in hand }
