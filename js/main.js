@@ -25,7 +25,8 @@ else {
   // Defaults for new players: the value after `||` or `??` in each setting, and the third value in each choice(). start-game.html has the same ones, for when storage is off.
   // MOUSE.step: degrees the view turns per mouse step at sensitivity 1. MOUSE.plain: the same, compared, in browsers that only give the mouse movement with the computer's own acceleration.
   const slider = $('sens'), MOUSE = { step: 0.258, plain: 0.57 };
-  try { const old = +localStorage.getItem('sensitivity2'); slider.value = localStorage.getItem('sensitivity3') || (old ? 3.42 * (old > 5 ? 6 ** ((old - 5) / 5) : old / 5) : 7); } catch { /* storage off */ }      // sensitivity2: the old scale, turned into the same speed
+  slider.value = TOUCH ? 18 : 8.5;      // defaults for new players: thumb, mouse
+  try { const old = +localStorage.getItem('sensitivity2'); slider.value = localStorage.getItem('sensitivity3') || (old ? 3.42 * (old > 5 ? 6 ** ((old - 5) / 5) : old / 5) : slider.value); } catch { /* storage off */ }      // sensitivity2: the old scale, turned into the same speed
   const showSens = () => $('sensval').textContent = (+slider.value).toFixed(1); showSens();
   slider.oninput = () => { showSens(); try { localStorage.setItem('sensitivity3', slider.value); } catch { /* storage off */ } };
   // --- ADS sensitivity: while aiming, the speed already follows the zoom (lookSpeed). This multiplies it: 1 = things move across the screen as fast as without aiming ---
