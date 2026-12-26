@@ -33,7 +33,7 @@ function makeTouch(game) {
 #hold-text{position:absolute;left:0;right:0;bottom:calc(100% + 6px*var(--u));text-align:center;pointer-events:none;font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:0 1px 2px #000c}
 #touch .fixed img{opacity:.35}#touch .fixed.down{background:#0003}#touch [hidden]{display:none!important}#turn{display:none}
 .touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
-.touch #gunpic{right:auto!important;left:50%;transform:translateX(-50%);bottom:78px!important}
+.touch #gunpic{right:auto!important;left:50%;transform:translateX(-50%);bottom:calc(78px*var(--u))!important}
 @media (orientation:portrait){.touch #turn{display:grid;place-content:center;position:fixed;inset:0;z-index:4;padding:24px;text-align:center;background:#121212;color:#d0d0d0;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace}}`;
   document.head.append(style); document.documentElement.classList.add('touch');
   const make = (id, cls, to = root) => { const e = document.createElement('div'); e.id = id; e.className = cls; to.append(e); return e; }, el = {}, img = {};
@@ -54,7 +54,7 @@ function makeTouch(game) {
   const nextPull = () => { const [least, times, uneven] = THUMB.pull; return Math.max(least, 60 / GUN.rpm * times) * (1 + (Math.random() * 2 - 1) * uneven); };      // uneven, like a real finger
   const icon = (id, file, of) => { const n = WIDE.has(file) ? 19 : 15, d = devicePixelRatio || 1, s = Math.max(1, Math.round(of * u * d / n)) * n / d; if (shown[id] === file + s) return; shown[id] = file + s; img[id].src = `icons/${file}.svg`; img[id].style.width = img[id].style.height = s + 'px'; };
   function size() {
-    u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; root.style.setProperty('--u', u); root.style.setProperty('--label', Math.max(1, Math.round(12 * u * d / 10)) * 10 / d + 'px');
+    u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; document.documentElement.style.setProperty('--u', u); root.style.setProperty('--label', Math.max(1, Math.round(12 * u * d / 10)) * 10 / d + 'px');
     for (const p of PADS) { const c = el[p.id].style; c.width = c.height = p.size * u + 'px'; c.bottom = (390 - p.top - p.size) * u + 'px'; if (p.left !== undefined) c.left = `calc(${p.left * u}px + var(--l))`; else c.right = `calc(${p.right * u}px + var(--r))`; if (p.icon) icon(p.id, p.icon, p.of); }
     icon('pause', 'menu', 24); icon('mode', 'semi-solid', 24);
     const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)'; document.body.append(probe); const c = getComputedStyle(probe); me.side = Math.max(parseFloat(c.paddingLeft) || 0, parseFloat(c.paddingRight) || 0); probe.remove();
