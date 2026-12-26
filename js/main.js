@@ -34,7 +34,7 @@ else {
   const showAds = () => { $('adsval').textContent = (+adsBar.value).toFixed(1) + 'x'; }; showAds();
   adsBar.oninput = () => { showAds(); try { localStorage.setItem('adsSensitivity2', adsBar.value); } catch { /* storage off */ } };
   // --- sight distance: centimetres between your eye and the rifle's sight while aiming (EYE in viewmodel.js) ---
-  const eyeBar = $('eye'); try { eyeBar.value = localStorage.getItem('sightDistance') ?? 24; } catch { /* storage off */ }
+  const eyeBar = $('eye'); eyeBar.value = TOUCH ? 18 : 24; try { eyeBar.value = localStorage.getItem('sightDistance') ?? eyeBar.value; } catch { /* storage off */ }
   const setEye = () => { EYE.distance = eyeBar.value / 100; $('eyeval').textContent = eyeBar.value + ' cm'; }; setEye();
   eyeBar.oninput = () => { setEye(); try { localStorage.setItem('sightDistance', eyeBar.value); } catch { /* storage off */ } };
   // --- ambience volume: 5 is the standard mix, 10 is twice as loud ---
@@ -51,7 +51,7 @@ else {
   addEventListener('storage', e => { if (e.key === 'mute') { mute.checked = e.newValue === '1'; arms.setMute(mute.checked); } });      // mute also reaches the game in other windows
   const cross = $('cross'); try { cross.checked = localStorage.getItem('crosshair') === '1'; } catch { /* storage off */ }
   cross.onchange = () => { try { localStorage.setItem('crosshair', cross.checked ? '1' : '0'); } catch { /* storage off */ } };
-  const foes = $('foes'); try { foes.checked = localStorage.getItem('enemyCount') === '1'; } catch { /* storage off */ }
+  const foes = $('foes'); try { foes.checked = localStorage.getItem('enemyCount') !== '0'; } catch { /* storage off */ }
   foes.onchange = () => { try { localStorage.setItem('enemyCount', foes.checked ? '1' : '0'); } catch { /* storage off */ } };
   // --- frame rate: pictures per second, counted over half a second, and how long the slowest one took. A switch under Dev ---
   const fps = $('fps'), rate = { n: 0, t: 0, slow: 0 }; try { fps.checked = localStorage.getItem('frameRate') === '1'; } catch { /* storage off */ }
