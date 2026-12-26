@@ -6,7 +6,7 @@ const THUMB = { look: 0.3, glue: 0.5, wait: 1.2, cancel: 0.15, pull: [0.27, 1.9,
 // left or right: distance to that side, top: in the frame of 390 high, size, icon and its size, all in pixels of the design. The names are those of the layers
 const PADS = [
   { id: 'walking-pad', left: 54, top: 212, size: 124 },
-  { id: 'run-lock', left: 92, top: 100, size: 48, icon: 'running-solid', of: 24 },      // 64 pixels above the walking pad: only while you drag forward past the edge of the pad, and while running is locked
+  { id: 'run-lock', left: 92, top: 84, size: 48, icon: 'running-solid', of: 24 },      // 80 pixels above the walking pad: only while you drag forward past the edge of the pad, and while running is locked
   { id: 'fire', left: 24, top: 140, size: 64, icon: 'bullet-solid', of: 24 },
   { id: 'aim', right: 24, top: 120, size: 64, icon: 'reticle', on: 'reticle-solid', of: 24 },
   { id: 'ads-switch', right: 24, top: 56, size: 48, icon: 'laser', on: 'laser-solid', of: 24 },
