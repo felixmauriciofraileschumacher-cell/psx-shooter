@@ -27,6 +27,8 @@ canvas{display:block}#hudpic{position:fixed;left:0;top:0;pointer-events:none;ima
 /* killed and success screens: the result, one button, Day/Night and the closed Loadout section. Placed by js/main.js like the other menus */
 .end #folds details:not(#loadout-fold){display:none}.end #title{font-size:30px;line-height:40px;text-transform:none}.end #msg{text-align:center}.end #scroll>#msg,.end #scroll>#buttons{margin-top:28px}
 /* right after the action: only the text, over the game. The background and the button follow later */
+/* the frame rate, a switch under Dev */
+#rate{position:fixed;left:50%;top:max(4px,env(safe-area-inset-top));transform:translateX(-50%);z-index:4;pointer-events:none;color:#fff;font:var(--text,20px)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
 /* the gun you just switched to, above the ammo. js/main.js puts it in line with the text and shows it for a moment */
 #gunpic{--l:linear-gradient(#e8e8e8,#e8e8e8);position:fixed;z-index:1;pointer-events:none;box-sizing:border-box;padding:16px;font-size:var(--text,20px);color:#e8e8e8;filter:drop-shadow(.1em .1em 0 #000000b0)}#gunpic svg{display:block}
 #notice{position:fixed;left:0;right:0;top:17vh;padding:0 24px;text-align:center;pointer-events:none;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;color:#d0d0d0;text-shadow:2px 2px #121212,-2px 2px #121212,2px -2px #121212,-2px -2px #121212}#notice b{display:block;font-weight:400;font-size:30px;line-height:40px;color:#4cd07d;margin-bottom:12px}
@@ -64,6 +66,7 @@ fieldset label:has(:focus-visible),button:focus-visible,summary:focus-visible,in
 .retro #hudpic{visibility:hidden}.retro :is(#vig,#blood){display:none}.retro :is(#gunpic,#notice,#menu.early #scroll){-webkit-mask:var(--tv) 0 0/var(--tvsize);mask:var(--tv) 0 0/var(--tvsize) luminance;image-rendering:pixelated}.retro :is(#notice,#menu.early #scroll){filter:brightness(1.25)}.retro #gunpic{filter:brightness(1.15) drop-shadow(.1em .1em 0 #000000b0) drop-shadow(0 0 .3em #e8e8e870)}
 .tv #mark{background:radial-gradient(circle,#d0d0d01f,transparent 65%)}
 </style></head><body>
+<div id="rate" hidden></div>
 <div id="loading" role="status"><div id="mark"><div id="star" aria-hidden="true"></div></div><div>Loading</div></div>
 <script>
 // The loading text is as large as the menu text. The game's files aren't there yet, so this repeats the sum of size() in js/main.js (560: PSX.lines) and hudScale in js/hud.js.
@@ -121,6 +124,7 @@ addEventListener('error', loadError, true);
 <label for="eye">Sight distance <span id="eyeval">24 cm</span><input id="eye" type="range" min="10" max="40" step="1" value="24"></label>
 <label for="amb">Ambience volume <span id="ambval">4</span><input id="amb" type="range" min="0" max="10" step="1" value="4"></label>
 <label class="switch" for="foes">Enemy count<input id="foes" type="checkbox" role="switch"></label>
+<label class="switch" for="fps">Frame rate<input id="fps" type="checkbox" role="switch"></label>
 <label class="switch" for="rounds">Ammo count<input id="rounds" type="checkbox" role="switch"></label>
 <label class="switch" for="still">Disable enemies<input id="still" type="checkbox" role="switch"></label>
 <button type="button" id="reset">Reset settings</button><p id="credit">Rifle sound effect by elevenlabs.io</p></div></div></details>
@@ -144,7 +148,6 @@ addEventListener('error', loadError, true);
 <script src="js/vortex.js"></script>
 <script src="js/receiver.js"></script>
 <script src="js/pistol.js"></script><script src="js/pistol-laser.js"></script>
-<script src="js/recordings.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/letters.js"></script>
 <script src="js/hud.js"></script><script src="js/touch.js"></script><script src="js/app.js"></script>
@@ -162,6 +165,7 @@ addEventListener('error', loadError, true);
 <script src="js/furniture.js"></script>
 <script src="js/roadblocks.js"></script>
 <script src="js/ruins.js"></script>
+<script src="js/speed.js"></script>
 <script src="js/art.js"></script>
 <script>
 // Show the loading screen first, then build the game (main.js). It disappears once the first picture is drawn.
@@ -169,7 +173,7 @@ addEventListener('error', loadError, true);
 const afterDrawing = next => { let done = false; const go = () => { if (!done) { done = true; next(); } }; requestAnimationFrame(() => setTimeout(go, 30)); setTimeout(go, 400); };
 afterDrawing(() => {
   const s = document.createElement('script'); s.src = 'js/main.js';
-  s.onload = () => afterDrawing(() => { if (loading.dataset.failed === undefined) { loading.hidden = true; removeEventListener('error', loadError, true); } });
+  s.onload = () => afterDrawing(() => { if (loading.dataset.failed === undefined) { loading.hidden = true; removeEventListener('error', loadError, true); } const r = document.createElement('script'); r.src = 'js/recordings.js'; r.onload = () => loadVoices(); document.body.append(r); });      // the recorded sounds come last, so the menu appears sooner
   document.body.append(s);
 });
 </script>

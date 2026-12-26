@@ -2,8 +2,10 @@
 // The pitch changes a little each time, and the same clip never plays twice in a row.
 const VOICE = { enemy: 0.95, head: 0.8, player: 0.6, vary: 0.07 };      // volumes; pitch change
 const voiceClips = {}, lastClip = {}; let voicesFrom = null;
-function loadVoices(ac) {
-  if (voicesFrom === ac) return; voicesFrom = ac;
+let voicesWait = null;      // the recordings are most of the download, so start-game.html fetches them after the menu is there. Then this is called again
+function loadVoices(ac = voicesWait) {
+  if (typeof RECORDINGS === 'undefined') { voicesWait = ac; return; }
+  if (!ac || voicesFrom === ac) return; voicesFrom = ac;
   for (const pack in RECORDINGS) { voiceClips[pack] = []; for (const name in RECORDINGS[pack]) { const s = atob(RECORDINGS[pack][name]), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); ac.decodeAudioData(b.buffer, clip => voiceClips[pack].push({ name, clip }), () => console.warn('Could not read the recording ' + name)); } }
 }
 function playVoice(ac, out, pack, { vol, pan = 0, muffled = false, delay = 0 }) {

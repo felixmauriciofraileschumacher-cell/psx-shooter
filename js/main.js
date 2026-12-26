@@ -2,11 +2,11 @@
 const $ = id => document.getElementById(id), KEY_F = TOUCH ? '' : '[F] ';      // phones have no F key
 if (!window.THREE) $('msg').textContent = 'Three.js did not load. Check that lib/three.min.js is in the game folder.';
 else {
-  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: false }); renderer.debug.checkShaderErrors = false;      // asking for errors makes the browser wait for the graphics chip after every shader
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.prepend(renderer.domElement); renderer.domElement.style.imageRendering = 'pixelated';
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.05, 120); camera.rotation.order = 'YXZ';
   const art = makeArt(scene), { mats, addBox } = art;
-  const glass = makeGlass(scene), blood = makeBlood(scene), bodies = makeBodies(scene, art, blood);
+  art.keepShadows(renderer); const glass = makeGlass(scene), blood = makeBlood(scene), bodies = makeBodies(scene, art, blood);
 
   // the documents: a folder with loose papers
   const docs = new THREE.Group(); docs.position.set(LEVEL.documents.x, LEVEL.documents.y, LEVEL.documents.z); docs.rotation.y = 0.25; scene.add(docs);
@@ -52,6 +52,10 @@ else {
   cross.onchange = () => { try { localStorage.setItem('crosshair', cross.checked ? '1' : '0'); } catch { /* storage off */ } };
   const foes = $('foes'); try { foes.checked = localStorage.getItem('enemyCount') === '1'; } catch { /* storage off */ }
   foes.onchange = () => { try { localStorage.setItem('enemyCount', foes.checked ? '1' : '0'); } catch { /* storage off */ } };
+  // --- frame rate: pictures per second, counted over half a second, and how long the slowest one took. A switch under Dev ---
+  const fps = $('fps'), rate = { n: 0, t: 0, slow: 0 }; try { fps.checked = localStorage.getItem('frameRate') === '1'; } catch { /* storage off */ }
+  fps.onchange = () => { try { localStorage.setItem('frameRate', fps.checked ? '1' : '0'); } catch { /* storage off */ } };
+  function countFrame(ms) { const off = !fps.checked || !playing; if ($('rate').hidden !== off) { $('rate').hidden = off; $('rate').textContent = ''; rate.n = rate.t = rate.slow = 0; } if (off) return; rate.n++; rate.t += ms; rate.slow = Math.max(rate.slow, ms); if (rate.t >= 500) { $('rate').textContent = `${Math.round(1000 * rate.n / rate.t)} FPS, slowest ${Math.round(rate.slow)} ms`; rate.n = rate.t = rate.slow = 0; } }
   // --- ammo: hidden, you look at the magazine instead (hold R). The switch under Dev brings the number back ---
   const rounds = $('rounds'); try { rounds.checked = localStorage.getItem('ammoCount') === '1'; } catch { /* storage off */ }
   rounds.onchange = () => { try { localStorage.setItem('ammoCount', rounds.checked ? '1' : '0'); } catch { /* storage off */ } };
@@ -74,7 +78,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'enemiesOff', 'keybinds']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'enemiesOff', 'keybinds']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });
@@ -208,12 +212,12 @@ else {
   }
   function loop(now) {
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); bank += dt;      // never negative: after the long build the first frame can carry an earlier time, which froze the start and turned the screen red
-    last = now; if (playing && !life.over) { if (touch) touch.frame(dt); look(dt); }
+    countFrame(now - last); last = now; if (playing && !life.over) { if (touch) touch.frame(dt); look(dt); }
     if (!keys.KeyR || !playing || life.over) holdR = null; else if (holdR !== null && (holdR += dt) >= CHECK.hold) { holdR = null; startCheck(); }
     while (bank >= STEP) { bank -= STEP; if (playing && !life.over) tick(STEP, { f: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + (touch ? touch.run ? 1 : touch.f : 0), s: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + (touch ? touch.s : 0), lean, sprint: keys.ShiftLeft || keys.ShiftRight || (touch && touch.run), use: keys.KeyF, check: keys.KeyR, ...mouse }); mouse.pressed = false; }
     if (playing || !started) { bodies.update(dt); blood.update(dt); glass.update(dt); started = true; }
     if (playing) arms.update(dt); goggles.update(dt);
-    hawk.update(playing ? dt : 0); arms.ambience(dt, playing); arms.rotor(hawk.place || (playing ? leavingHawk() : null), playing); art.update(now / 1000);
+    hawk.update(playing ? dt : 0); arms.ambience(dt, playing); arms.rotor(hawk.place || (playing ? leavingHawk() : null), playing); art.update(now / 1000); farPeople(targets, camera, arms.scoped && gun.aim ? SCOPE.power : 1);
     drawDt = dt; hurtT = Math.max(0, hurtT - dt * 1.2);
     if (playing && life.over === 'won') { setPlaying(false); arms.success(); if (document.pointerLockElement) document.exitPointerLock(); }      // extracted: the black end screen and its sound at once
     if (playing && life.over && !early) announce(true);

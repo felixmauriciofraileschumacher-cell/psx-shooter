@@ -2,20 +2,24 @@
 function makeTextures() {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // smooth noise that repeats without a seam
-  function noise(n, m = n) { const g = Array.from({ length: n * m }, rnd), s = t => t * t * (3 - 2 * t); return (u, v) => { const x = u * n, y = v * m, i = Math.floor(x), j = Math.floor(y), a = s(x - i), b = s(y - j), at = (p, q) => g[((q % m + m) % m) * n + (p % n + n) % n]; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; }; }
+  function noise(n, m = n) {
+    const g = Float64Array.from({ length: n * m }, rnd);
+    return (u, v) => { const x = u * n, y = v * m, i = Math.floor(x), j = Math.floor(y), s = x - i, t = y - j, a = s * s * (3 - 2 * s), b = t * t * (3 - 2 * t), p = (i % n + n) % n, q = ((i + 1) % n + n) % n, r = ((j % m + m) % m) * n, w = (((j + 1) % m + m) % m) * n; return (g[r + p] * (1 - a) + g[r + q] * a) * (1 - b) + (g[w + p] * (1 - a) + g[w + q] * a) * b; };
+  }
   const cloud = n => { const a = noise(n), b = noise(n * 2), c = noise(n * 4); return (u, v) => a(u, v) * 0.55 + b(u, v) * 0.3 + c(u, v) * 0.15; };
-  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), lit = (c, k) => c.map(v => v * k), step = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  const mix = (a, b, k) => a.length === 3 ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k] : a.map((v, i) => v + (b[i] - v) * k), lit = (c, k) => c.length === 3 ? [c[0] * k, c[1] * k, c[2] * k] : c.map(v => v * k), step = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
   const out = {};
   // Grit: blocky dirt over the finished picture, like a photo shrunk to a tiny texture. [which textures, strength, streaks: 1 = runs down the wall, 0 = even]
   const GRIT = [[/^(plaster|inner)/, 0.15, 0.2], [/^(cinder|concrete|ceiling)/, 0.15, 0], [/^(dirt|paving|tiles|terrazzo)/, 0.16, 0], [/^(wood|door|gate|shutter|roller|metal|paint)/, 0.17, 0.5], [/^(camoSleeve|camoDesert|glove|carrier|bootTan)/, 0.14, 0], [/^(camo|shirt|olive|jacket|trousers|pouch|vest|sack|fabric|rug|boot|leather|wrap|beret)/, 0.2, 0], [/^(face|arm|skin)/, 0.09, 0], [/^gun(Black|Dark)$/, 0.12, 0]];
   // Your own gloves, sleeves, trousers and boots sit close to the eye, so they get fewer pixels than the rest. 1 = as sharp as painted, lower = blockier.
   const PLAYER = { names: /^(glove|camoSleeve|camoDesert|carrier|bootTan|bootSole)/, quality: 0.4 };
   function grit(c, name, power, streak) {
-    let s = 17; for (const ch of name) s = (s * 31 + ch.charCodeAt(0)) % 2147483646 + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, W = c.width, H = c.height, g = c.getContext('2d'), img = g.getImageData(0, 0, W, H), d = img.data;
+    let s = 17; for (const ch of name) s = (s * 31 + ch.charCodeAt(0)) % 2147483646 + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, W = c.width, H = c.height, g = c.getContext('2d', { willReadFrequently: true }), img = g.getImageData(0, 0, W, H), d = img.data;
     // blocks of w x h texels; every column starts at its own height, so streaks don't line up. Everything repeats without a seam
     const blocks = (w, h) => { const nx = Math.max(1, Math.round(W / w)), ny = Math.max(1, Math.round(H / h)), v = Array.from({ length: nx * ny }, r), off = Array.from({ length: nx }, r); return (x, y) => { const i = Math.floor(x / W * nx), j = Math.floor((y / H + off[i] / ny) * ny) % ny; return v[j * nx + i] - 0.5; }; };
     const fine = blocks(1, 1), mid = streak ? blocks(1, 2 + 4 * streak) : blocks(2, 2), big = streak ? blocks(2, 3 + 8 * streak) : blocks(4, 3), clump = [blocks(W / 5, H / 5), blocks(W / 11, H / 9)];
-    const soft = (x, y) => { let n = 0; for (const [i, j] of [[0, 0], [5, 3], [-4, 6], [3, -5], [-6, -2]]) n += clump[0]((x + i + W) % W, (y + j + H) % H) * 0.65 + clump[1]((x + i + W) % W, (y + j + H) % H) * 0.35; return n / 5; };
+    const [large, small] = clump.map(f => { const t = new Float64Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) t[y * W + x] = f(x, y); return t; });
+    const SPOTS = [[0, 0], [5, 3], [-4, 6], [3, -5], [-6, -2]], soft = (x, y) => { let n = 0; for (let k = 0; k < 5; k++) { const at = ((y + SPOTS[k][1] + H) % H) * W + (x + SPOTS[k][0] + W) % W; n += large[at] * 0.65 + small[at] * 0.35; } return n / 5; };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4, dirty = Math.max(0, Math.min(1, 0.5 + soft(x, y) * 1.8)); let k = 1 + power * (0.45 + dirty) * (fine(x, y) * 0.38 + mid(x, y) * 0.75 + big(x, y) * 0.8) - power * 0.5 * (dirty - 0.3);
       if (mid(x, y) < -0.5 + dirty * dirty * 0.035) k *= 1 - power * 1.4;      // specks where the dirt collects
@@ -27,7 +31,7 @@ function makeTextures() {
   function make(name, w, h, size, paint, after) {
     // Other sizes repeat the same picture: the standard size is painted first, so stains and cracks stay in the same place.
     const draw = (k, from) => {
-      const W = Math.round(w * k), H = Math.round(h * k), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), img = g.createImageData(W, H);
+      const W = Math.round(w * k), H = Math.round(h * k), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(W, H);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = paint((x + 0.5) / W, 1 - (y + 0.5) / H, Math.floor(x / k), h - 1 - Math.floor(y / k)), i = (y * W + x) * 4; img.data[i] = p[0]; img.data[i + 1] = p[1]; img.data[i + 2] = p[2]; img.data[i + 3] = p[3] ?? 255; }
       const mid = seed; if (from) seed = from; g.putImageData(img, 0, 0); if (after) { g.scale(k, k); after(g, w, h); } return { c, mid };
     };

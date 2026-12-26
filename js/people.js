@@ -25,15 +25,21 @@ function makePerson(group, art, outfit, tone) {
   const legs = [-1, 1].map(s => {
     const thigh = joint(hips, s * 0.088, 0, 0), shin = joint(thigh, 0, -PERSON.thigh, 0), top = half(hips, o => o.copy(thigh.quaternion), p => p.copy(thigh.position), Q()), knee = half(thigh, o => o.copy(shin.quaternion), p => p.copy(shin.position), Q()); bones.push(top, thigh, knee, shin); return { thigh, shin };
   });
-  const rifle = joint(arms, ...G); let count = makeAK47(rifle, art);
+  const rifle = joint(arms, ...G); let count = makeAK47(rifle, art); const shapes = [...rifle.children];
 
   // the pose the skin was modelled in
   group.updateWorldMatrix(true, true); const start = group.matrixWorld.clone().invert(), rest = bones.map(b => start.clone().multiply(b.matrixWorld)), skeleton = new THREE.Skeleton(bones, rest.map(m => m.clone().invert()));
-  for (const { name, geometry } of PERSON.shapes[outfit] ??= shapePerson(outfit, limbs, rest)) {
-    const m = new THREE.SkinnedMesh(geometry, art.mat(name.replace('*', tone), true, true)); m.bind(skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; group.add(m); count += geometry.index.count / 3;
+  const skin = PERSON.shapes[outfit] ??= shapePerson(outfit, limbs, rest);
+  for (const { name, geometry } of skin) {
+    const m = new THREE.SkinnedMesh(geometry, art.mat(name.replace('*', tone), true, true)); m.bind(skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; group.add(m); shapes.push(m); count += geometry.index.count / 3;
+  }
+  if (typeof shadowOnly === 'function') {      // in the game, not in the model viewer: their shadows are drawn with one shape for the body and one for the rifle, see js/speed.js
+    for (const m of shapes) { m.castShadow = false; m.userData.full = m.geometry; }
+    const join = (parts, skinned) => { const g = joinShapes(LIGHT ? parts.map(p => ({ geometry: farShape(p.geometry) })) : parts, skinned); if (skinned) g.boundingSphere = parts[0].geometry.boundingSphere; return g; };
+    const body = new THREE.SkinnedMesh(skin.shadow ??= join(skin, true), shadowMaterial()); body.bind(skeleton, new THREE.Matrix4()); group.add(shadowOnly(body)); rifle.add(shadowOnly(new THREE.Mesh(AK47.shadow ??= join(ak47Parts()), shadowMaterial())));
   }
   for (const l of limbs) l.fore.quaternion.copy(l.held[1]);
-  return { hips, torso, head, arms, legs, armL: limbs[0].g, armR: limbs[1].g, limbs, rifle, triangles: count };
+  return { hips, torso, head, arms, legs, armL: limbs[0].g, armR: limbs[1].g, limbs, rifle, shapes, triangles: count };
 }
 
 // Tools to model a body as one skin over a skeleton, used here and in soldier.js. light: how bright it is

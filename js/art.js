@@ -33,7 +33,12 @@ function makeArt(scene) {
   const heap = {}, sub = (a, b) => a.map((v, i) => v - b[i]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const PIECE = 0.75;      // PIECE: the longest edge a surface may have, in metres
   function face(name, p, uv, shade, out, round) {            // corners in order around the face; `out` points away from the surface
-    const h = heap[name] ??= { p: [], n: [], u: [], c: [], i: [] }; let n = cross(sub(p[1], p[0]), sub(p[2], p[0])); const L = Math.hypot(...n) || 1; n = n.map(v => v / L); const flip = out && dot(n, out) < 0; if (flip) n = n.map(v => -v);
+    const h = heap[name] ??= { p: [], n: [], u: [], c: [], i: [] }; let n = cross(sub(p[1], p[0]), sub(p[2], p[0])); const L = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / L, n[1] / L, n[2] / L]; const flip = out && dot(n, out) < 0; if (flip) n = [-n[0], -n[1], -n[2]];
+    let small = true; const apart = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z > PIECE * PIECE; }; for (let i = 1; small && i < p.length; i++) if (apart(p[0], p[i]) || i > 1 && apart(p[i - 1], p[i])) small = false;
+    if (small) {      // nearly every face: nothing to cut
+      const k = h.p.length / 3; for (let i = 0; i < p.length; i++) { const q = p[i], m = round ? round[i] : n, t = uv[i], s = shade[i] ?? shade; h.p.push(q[0], q[1], q[2]); h.n.push(m[0], m[1], m[2]); h.u.push(t[0], t[1]); if (Array.isArray(s)) h.c.push(s[0], s[1], s[2]); else h.c.push(s, s, s); }
+      for (let i = 1; i < p.length - 1; i++) flip ? h.i.push(k, k + i + 1, k + i) : h.i.push(k, k + i, k + i + 1); return;
+    }
     const V = p.map((q, i) => { const s = shade[i] ?? shade; return [...q, ...(round ? round[i] : n), ...uv[i], ...(Array.isArray(s) ? s : [s, s, s])]; }), add = v => { h.p.push(v[0], v[1], v[2]); h.n.push(v[3], v[4], v[5]); h.u.push(v[6], v[7]); h.c.push(v[8], v[9], v[10]); }, long = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const tris = []; for (let i = 1; i < p.length - 1; i++) tris.push(flip ? [V[0], V[i + 1], V[i]] : [V[0], V[i], V[i + 1]]);
     if (!tris.some(([a, b, c]) => Math.max(long(a, b), long(b, c), long(c, a)) > PIECE)) { const k = h.p.length / 3; V.forEach(add); for (let i = 1; i < p.length - 1; i++) flip ? h.i.push(k, k + i + 1, k + i) : h.i.push(k, k + i, k + i + 1); return; }
@@ -42,16 +47,21 @@ function makeArt(scene) {
     while (tris.length) { const t = tris.pop(), L = [0, 1, 2].map(e => long(t[e], t[(e + 1) % 3])), e = L.indexOf(Math.max(...L)); if (L[e] <= PIECE) { h.i.push(...t.map(put)); continue; } const a = t[e], b = t[(e + 1) % 3], c = t[(e + 2) % 3], x = num(a), y = num(b), id = x < y ? x + '-' + y : y + '-' + x; if (!half.has(id)) half.set(id, a.map((v, q) => (v + b[q]) / 2)); const m = half.get(id); tris.push([a, m, c], [m, b, c]); }
   }
   function build() {
-    // One mesh per texture and per area of 9 by 9 metres, upstairs and downstairs apart, so the game can skip everything a camera or lamp can't see
+    // One mesh per texture and per area of 9 by 9 metres, upstairs and downstairs apart, so the game can skip everything a camera or lamp can't see. Areas with only a few triangles of a texture are put together: FEW triangles, first in areas of 27 metres, then everywhere
+    const FEW = LIGHT ? 900 : 300, shadeP = [], shadeI = {}, OWN = /^(leaf|window|ember|holes)$/; let shadeN = 0;
     for (const name in heap) {
       const h = heap[name], areas = {}, P = new THREE.Float32BufferAttribute(h.p, 3), N = new THREE.Float32BufferAttribute(h.n, 3), U = new THREE.Float32BufferAttribute(h.u, 2), K = new THREE.Float32BufferAttribute(h.c, 3), mid = (t, k) => (h.p[h.i[t] * 3 + k] + h.p[h.i[t + 1] * 3 + k] + h.p[h.i[t + 2] * 3 + k]) / 3;
       for (let t = 0; t < h.i.length; t += 3) (areas[[Math.floor((mid(t, 0) + 3) / 9), mid(t, 1) > 2.9 ? 1 : 0, Math.floor((mid(t, 2) + 1) / 9)]] ??= []).push(h.i[t], h.i[t + 1], h.i[t + 2]);
+      if (!OWN.test(name)) { for (let t = 0; t < h.i.length; t += 3) (shadeI[[Math.floor(mid(t, 0) / 4.5), mid(t, 1) > 2.9 ? 1 : 0, Math.floor(mid(t, 2) / 4.5)]] ??= []).push(h.i[t] + shadeN, h.i[t + 1] + shadeN, h.i[t + 2] + shadeN); for (const v of h.p) shadeP.push(v); shadeN += h.p.length / 3; }
+      for (const wider of [k => { const [x, , z] = k.split(','); return 'w' + [Math.floor(x / 3), Math.floor(z / 3)]; }, () => 'all']) { const small = Object.keys(areas).filter(k => areas[k].length < FEW * 3); if (small.length > 1) for (const k of small) { const list = areas[k], to = wider(k.replace('w', '')); delete areas[k]; if (areas[to]) for (const q of list) areas[to].push(q); else areas[to] = list; } }
       for (const list of Object.values(areas)) {
         const g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(); g.setAttribute('position', P); g.setAttribute('normal', N); g.setAttribute('uv', U); g.setAttribute('color', K); g.setIndex(list);
         for (const q of list) box.expandByPoint(v.fromBufferAttribute(P, q)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 0.2;
-        const m = new THREE.Mesh(g, mat(name)); m.castShadow = name !== 'holes'; m.receiveShadow = true; scene.add(m);
+        const m = new THREE.Mesh(g, mat(name)); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); if (OWN.test(name) && name !== 'holes') scene.add(shadowOnly(new THREE.Mesh(g, mat(name)), true));
       }
     }
+    const P = new THREE.Float32BufferAttribute(shadeP, 3), v = new THREE.Vector3();      // the shadows of all other textures together, one shape per area of 4.5 metres
+    for (const list of Object.values(shadeI)) { const g = new THREE.BufferGeometry(), box = new THREE.Box3(); g.setAttribute('position', P); g.setIndex(list); for (const q of list) box.expandByPoint(v.fromBufferAttribute(P, q)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = shadowOnly(new THREE.Mesh(g, shadowMaterial()), true); m.matrixAutoUpdate = false; scene.add(m); }
   }
   const inHouse = (x, y, z) => x > 0 && x < 12 && z > -10 && z < 0 && y > -0.1 && y < 5.9;
 
@@ -72,9 +82,25 @@ function makeArt(scene) {
   // cut a face on a regular grid, and also wherever a neighbour starts or ends, so corners always meet corners and no gaps open up
   const cuts = (a, b, s, more = []) => { const r = [a, b]; for (let v = Math.ceil((a + 0.001) / s) * s; v < b - 0.001; v += s) r.push(v); for (const v of more) if (v > a && v < b) r.push(v); return r.sort((m, n) => m - n).filter((v, i, l) => !i || v - l[i - 1] > 0.002); };
   const rays = n => { const t = Math.abs(n[1]) > 0.5 ? [1, 0, 0] : [0, 1, 0], s = cross(n, t), r = [n]; for (let k = 0; k < 7; k++) { const a = k * 0.8976, c = Math.cos(a) * 0.85, d = Math.sin(a) * 0.85; r.push(n.map((v, i) => v * 0.53 + t[i] * c + s[i] * d)); } return r; };
-  function shadeAt(p, n, dirs, near) {              // how open this spot is: 1 in the open, darker in corners
-    if (near.some(b => b.kind === 'prop' && p[0] > b.x0 && p[0] < b.x1 && p[1] > b.y0 && p[1] < b.y1 && p[2] > b.z0 && p[2] < b.z1)) return 0.35;      // under furniture
-    let shut = 0; for (const d of dirs) { let best = 1.5; for (const b of near) { const h = rayBox(p, d, b); if (h && h.t < best) best = h.t; } shut += 1 - best / 1.5; }
+  // Runs hundreds of thousands of times while loading, so it is written for speed: `close` holds only the boxes within reach of this piece of wall.
+  const REACH = 1.5, reachable = (near, p, n, grow) => near.filter(b => {
+    const x = p[0], y = p[1], z = p[2], r = REACH * 1.01 + grow; if (b.x0 > x + r || b.x1 < x - r || b.y0 > y + r || b.y1 < y - r || b.z0 > z + r || b.z1 < z - r) return false;
+    return n[0] ? (n[0] > 0 ? b.x1 > x : b.x0 < x) : n[1] ? (n[1] > 0 ? b.y1 > y : b.y0 < y) : n[2] > 0 ? b.z1 > z : b.z0 < z;      // nothing behind the wall can shade it
+  });
+  function shadeAt(p, dirs, close) {              // how open this spot is: 1 in the open, darker in corners
+    const x = p[0], y = p[1], z = p[2], N = close.length; let shut = 0;
+    for (let k = 0; k < N; k++) { const b = close[k]; if (b.kind === 'prop' && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1) return 0.35; }      // under furniture
+    for (let q = 0; q < dirs.length; q++) {
+      const d = dirs[q], dx = d[0], dy = d[1], dz = d[2], X = Math.abs(dx) >= 1e-9, Y = Math.abs(dy) >= 1e-9, Z = Math.abs(dz) >= 1e-9; let best = REACH;
+      for (let k = 0; k < N; k++) {      // the same test as rayBox in weapon.js
+        const b = close[k]; let from = 0, to = Infinity, a, c;
+        if (X) { a = (b.x0 - x) / dx; c = (b.x1 - x) / dx; if (a > c) { const t = a; a = c; c = t; } if (a > from) from = a; if (c < to) to = c; if (from > to || from >= best) continue; } else if (x < b.x0 || x > b.x1) continue;
+        if (Y) { a = (b.y0 - y) / dy; c = (b.y1 - y) / dy; if (a > c) { const t = a; a = c; c = t; } if (a > from) from = a; if (c < to) to = c; if (from > to || from >= best) continue; } else if (y < b.y0 || y > b.y1) continue;
+        if (Z) { a = (b.z0 - z) / dz; c = (b.z1 - z) / dz; if (a > c) { const t = a; a = c; c = t; } if (a > from) from = a; if (c < to) to = c; if (from > to || from >= best) continue; } else if (z < b.z0 || z > b.z1) continue;
+        if (from > 0) best = from;
+      }
+      shut += 1 - best / REACH;
+    }
     return 1 - LOOK.corner * Math.pow(shut / dirs.length, 0.8);
   }
   // openings with a wooden or metal frame. The frame hides the wall's edge there, so that part of the wall is left out.
@@ -91,10 +117,10 @@ function makeArt(scene) {
         const mid = [0, 0, 0]; mid[a] = at; mid[u] = (U[i] + U[i + 1]) / 2; mid[v] = (V[j] + V[j + 1]) / 2; const o = mid.map((q, k) => q + n[k] * 0.02);
         if (near.some(k => k.kind !== 'prop' && o[0] > k.x0 && o[0] < k.x1 && o[1] > k.y0 && o[1] < k.y1 && o[2] > k.z0 && o[2] < k.z1)) continue;      // covered by something else
         if (b.kind === 'wall' && framed(o)) continue;
-        const name = skin(b, n, ...mid), indoors = inHouse(...mid.map((q, k) => q + n[k] * 0.12)) || b.ruin && inRuin(...mid.map((q, k) => q + n[k] * 0.12)), p = [], uv = [], shade = [];
+        const name = skin(b, n, ...mid), indoors = inHouse(...mid.map((q, k) => q + n[k] * 0.12)) || b.ruin && inRuin(...mid.map((q, k) => q + n[k] * 0.12)), p = [], uv = [], shade = [], close = reachable(near, mid, n, size);
         for (const [x, y] of [[U[i], V[j]], [U[i + 1], V[j]], [U[i + 1], V[j + 1]], [U[i], V[j + 1]]]) {
           const q = [0, 0, 0]; q[a] = at; q[u] = x; q[v] = y; p.push(q); uv.push([x, b.ruin && indoors && a !== 1 && mid[1] > 3.9 ? y - 4 : y]); const eye = q.map((w, k) => w + n[k] * 0.03 + (mid[k] - w) * 0.12);
-          let k = shadeAt(eye, n, dirs, near) * (indoors ? LOOK.inside : 1); const dirt = a !== 1 && !indoors ? Math.max(0, 1 - (q[1] % 3) / 0.7) * (q[1] < 1 ? 0.35 : 0.12) : 0; k *= 1 - dirt; shade.push([k, k * (1 - dirt * 0.1), k * (1 - dirt * 0.3)]);
+          let k = shadeAt(eye, dirs, close) * (indoors ? LOOK.inside : 1); const dirt = a !== 1 && !indoors ? Math.max(0, 1 - (q[1] % 3) / 0.7) * (q[1] < 1 ? 0.35 : 0.12) : 0; k *= 1 - dirt; shade.push([k, k * (1 - dirt * 0.1), k * (1 - dirt * 0.3)]);
         }
         pieces.push({ name, p, uv, shade, n });
       }
@@ -102,12 +128,13 @@ function makeArt(scene) {
   }
   // Sew the pieces together: where a neighbour's corner sits halfway along an edge, add a corner there too. Otherwise the wobble opens dotted gaps.
   {
-    const lines = {}, id = v => Math.round(v * 1000), key = (q, a) => a + ':' + q.filter((_, k) => k !== a).map(id).join();
-    for (const { p } of pieces) for (const q of p) for (let a = 0; a < 3; a++) (lines[key(q, a)] ??= new Map()).set(id(q[a]), q[a]);
-    const blend = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    const lines = new Map(), id = v => Math.round(v * 1000), key = (q, a) => (a * 1048576 + id(q[a ? 0 : 1]) + 524288) * 1048576 + id(q[a === 2 ? 1 : 2]) + 524288;      // one number for each straight line along an axis
+    for (const { p } of pieces) for (const q of p) for (let a = 0; a < 3; a++) { const k = key(q, a); let l = lines.get(k); if (!l) lines.set(k, l = new Map()); l.set(id(q[a]), q[a]); }
+    for (const [k, l] of lines) lines.set(k, [...l.values()].sort((x, y) => x - y));
+    const blend = (a, b, k) => a.length === 2 ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] : [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
     for (const { name, p, uv, shade, n } of pieces) {
       const P = [], U = [], S = [];
-      p.forEach((q, i) => { const j = (i + 1) % 4, e = p[j], a = [0, 1, 2].find(k => Math.abs(q[k] - e[k]) > 1e-6), lo = Math.min(q[a], e[a]) + 0.001, hi = Math.max(q[a], e[a]) - 0.001, mids = [...lines[key(q, a)].values()].filter(v => v > lo && v < hi).map(v => (v - q[a]) / (e[a] - q[a])).sort((x, y) => x - y); for (const k of [0, ...mids]) { P.push(blend(q, e, k)); U.push(blend(uv[i], uv[j], k)); S.push(blend(shade[i], shade[j], k)); } });
+      p.forEach((q, i) => { const j = (i + 1) % 4, e = p[j], a = [0, 1, 2].find(k => Math.abs(q[k] - e[k]) > 1e-6), lo = Math.min(q[a], e[a]) + 0.001, hi = Math.max(q[a], e[a]) - 0.001, mids = lines.get(key(q, a)).filter(v => v > lo && v < hi).map(v => (v - q[a]) / (e[a] - q[a])).sort((x, y) => x - y); for (const k of [0, ...mids]) { P.push(blend(q, e, k)); U.push(blend(uv[i], uv[j], k)); S.push(blend(shade[i], shade[j], k)); } });
       if (P.length === 4) { face(name, p, uv, shade, n); continue; }
       const mid = l => blend(blend(l[0], l[2], 0.5), blend(l[1], l[3], 0.5), 0.5), c = mid(p), cu = mid(uv), cs = mid(shade); P.forEach((q, i) => { const j = (i + 1) % P.length; face(name, [c, q, P[j]], [cu, U[i], U[j]], [cs, S[i], S[j]], n); });
     }
@@ -247,7 +274,7 @@ function makeArt(scene) {
   // --- furniture in all rooms, and the rugs ---
   makeFurniture({ face, world, way: d => M ? sub(M(d), M([0, 0, 0])) : d, boxy, pillow, place, free });
   flat('rug', 3.1, -3, 2.2, 3, Math.PI / 2, 0.75, 0.008); flat('rug', 3.3, -7.3, 1.5, 2.2, 0.12, 0.6, 3.008); flat('rug', 3.1, -2.6, 1.4, 2.1, Math.PI / 2 - 0.08, 0.65, 3.008);
-  machines.drum(18.6, 13.7); build();
+  machines.drum(18.6, 13.7); build(); for (const k in heap) delete heap[k];      // about 100 MB that nothing needs any more
   // a burning drum at the far end of the street
   const flames = [0, 1.57].map(a => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1), new THREE.MeshBasicMaterial({ map: tex.fire, alphaTest: 0.5, side: THREE.DoubleSide, fog: false })); m.position.set(18.6, 1.32, 13.7); m.rotation.y = a; scene.add(m); return m; }), fireLight = new THREE.PointLight(0xff8a3c, 1.4, 9, 1.4); fireLight.position.set(18.4, 1.7, 13.5); scene.add(fireLight);
 
@@ -263,7 +290,7 @@ function makeArt(scene) {
     const l = new THREE.PointLight(0, 0, LOOK.lampReach, 1.4); l.position.set(x, by - 0.1, z); scene.add(l); lamps.push(l); blocked(l);
   }
   function blocked(l) {      // walls, floors, doors and people stop the light
-    l.castShadow = true; l.shadow.mapSize.setScalar(512); l.shadow.camera.near = 0.06; l.shadow.bias = -0.0015; l.shadow.normalBias = 0.01; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true;
+    l.castShadow = true; l.shadow.mapSize.setScalar(LIGHT ? LIGHT.lamp : 512); l.shadow.camera.near = 0.06; l.shadow.bias = LIGHT ? -0.003 : -0.0015; l.shadow.normalBias = LIGHT ? 0.03 : 0.01; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true;
   }
   for (const p of windowLights) { const l = new THREE.PointLight(0, 0, LOOK.windowReach, 1.4); l.position.set(...p); scene.add(l); panes.push(l); }
   const shaded = [...lamps]; for (const [x, y, z, k] of [[3.1, 4.7, -9.4, 1], [9.1, 4.7, -0.6, 1], [7.7, 2.2, -5.5, 0.6]]) {      // back bedroom window, landing window, and a little light from the hall into the stair room
@@ -281,13 +308,13 @@ function makeArt(scene) {
   const lid = new THREE.Mesh(new THREE.CircleGeometry(70, 24), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })); lid.rotation.x = -Math.PI / 2; lid.position.y = 50; lid.renderOrder = -1; scene.add(lid);
   const air = new THREE.HemisphereLight(); scene.add(air);
   const sun = new THREE.DirectionalLight(); sun.target.position.set(6, 0, -3.5); scene.add(sun, sun.target);
-  sun.castShadow = true; sun.shadow.mapSize.set(2560, 2560); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -41, right: 41, top: 37, bottom: -37, near: 1, far: 115 });
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(LIGHT ? LIGHT.sun : 2560); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -41, right: 41, top: 37, bottom: -37, near: 1, far: 115 });
   // --- time of day: only colours and strengths change, so switching is instant ---
-  let T = TIMES.night; const toSun = [0, 1, 0];
+  let T = TIMES.night, shadows = null; const toSun = [0, 1, 0];
   function setTime(name) {
     T = TIMES[name]; const lit = (l, colour, power) => { l.color.set(colour); l.intensity = power; };
     scene.fog.color.set(T.fog); scene.fog.near = T.fogNear; scene.fog.far = T.fogFar; scene.background.set(T.fog); dome.material.map = tex[T.picture]; dome.material.color.setScalar(T.skyLight); lid.material.color.set(T.top).multiplyScalar(T.skyLight);
-    air.color.set(T.sky); air.groundColor.set(T.bounce); air.intensity = T.ambient; lit(sun, T.sun, T.sunPower); sun.position.set(...T.sunFrom.map((v, i) => v * 2.1 + [6, 0, -3.5][i])); sun.shadow.needsUpdate = true; new THREE.Vector3(...T.sunFrom).normalize().toArray(toSun);
+    air.color.set(T.sky); air.groundColor.set(T.bounce); air.intensity = T.ambient; lit(sun, T.sun, T.sunPower); sun.position.set(...T.sunFrom.map((v, i) => v * 2.1 + [6, 0, -3.5][i])); sun.shadow.needsUpdate = true; if (shadows) shadows.again(); new THREE.Vector3(...T.sunFrom).normalize().toArray(toSun);
     for (const l of lamps) lit(l, T.lamp, T.lampPower); for (const l of gates) lit(l, T.lamp, T.gatePower); for (const l of panes) lit(l, T.window, T.windowPower); for (const [l, k] of openings) lit(l, T.dusk, T.duskPower * k);
     mat('window').color.set(T.pane); glow.opacity = T.halo[0]; gateGlow.opacity = T.halo[1]; gateBulb.color.set(T.gatePower ? 0xffe2a8 : 0x8a8470);
   }
@@ -310,7 +337,7 @@ function makeArt(scene) {
   }
   LEVEL.doors.forEach(door);
   let frames = 0; sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;      // the faint sun shadows are redrawn every third frame, which saves a lot of time
-  function update(time) { const f = Math.floor(time * 12), n = k => Math.abs(Math.sin(f * 12.9 + k * 4.1) * 437.5) % 1; flames.forEach((m, i) => { m.scale.set((n(i) < 0.5 ? -1 : 1) * (0.8 + n(i + 2) * 0.35), 0.8 + n(i + 4) * 0.4, 1); m.position.y = 0.85 + 0.5 * m.scale.y; }); fireLight.intensity = (1.1 + n(9) * 0.6) * T.fire; refreshLamps(time); if (frames++ % 3 === 0) sun.shadow.needsUpdate = true; }
+  function update(time) { const f = Math.floor(time * 12), n = k => Math.abs(Math.sin(f * 12.9 + k * 4.1) * 437.5) % 1; flames.forEach((m, i) => { m.scale.set((n(i) < 0.5 ? -1 : 1) * (0.8 + n(i + 2) * 0.35), 0.8 + n(i + 4) * 0.4, 1); m.position.y = 0.85 + 0.5 * m.scale.y; }); fireLight.intensity = (1.1 + n(9) * 0.6) * T.fire; if (!LIGHT || frames % 3 === 1) refreshLamps(time); if (frames++ % (LIGHT ? LIGHT.every : 3) === 0) sun.shadow.needsUpdate = true; }
   update(0);
   // how much direct light reaches a spot, and how much of it is warm. Walls and closed doors block it. Used for the gun and hands
   const points = []; scene.traverse(o => { if (o.isPointLight) points.push(o); });
@@ -320,5 +347,5 @@ function makeArt(scene) {
     if (shootRay([x, y, z], toSun, true).kind === 'miss') { add(T.sunPower, 0); sunny = true; }
     return { level, warm: level ? warm / level : 0, gun: T.gun, sun: sunny ? T.gunSun : null };
   }
-  return { mat, update, setTime, mats, addBox, sun, lamps, tex, heap, lightAt };
+  return { mat, update, setTime, keepShadows(renderer) { shadows = makeShadows(renderer, scene, sun); }, mats, addBox, sun, lamps, tex, lightAt };
 }

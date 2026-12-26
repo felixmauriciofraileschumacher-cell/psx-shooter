@@ -28,17 +28,18 @@ function handBones(H = HAND) {
 // The glove. In metres: pad = raised padding on the finger backs, guard = over the knuckles, crease = [depth, width] inside the joints, groove = behind the knuckles. dark = how much darker seams and creases are.
 const GLOVE = { pad: 0.0013, guard: 0.0021, crease: [0.0013, 0.0026], groove: 0.0011, dark: 0.42 };
 
+const handLength = (x, y, z) => Math.sqrt(x * x + y * y + z * z);      // Math.hypot does the same, but takes several times as long
 // Distance to the hand's surface: negative inside.
 function handShape(bones, H = HAND) {
   const { fingers, thumb, wrist } = bones, V = (...a) => new THREE.Vector3(...a), mix = (a, b, k) => a.clone().lerp(b, k);
-  const bone = (a, b, ra, rb) => { const d = b.clone().sub(a), l = d.lengthSq(); return (x, y, z) => { const px = x - a.x, py = y - a.y, pz = z - a.z, h = Math.max(0, Math.min(1, (px * d.x + py * d.y + pz * d.z) / l)); return Math.hypot(px - d.x * h, py - d.y * h, pz - d.z * h) - ra - (rb - ra) * h; }; };
+  const bone = (a, b, ra, rb) => { const d = b.clone().sub(a), l = d.lengthSq(); return (x, y, z) => { const px = x - a.x, py = y - a.y, pz = z - a.z, h = Math.max(0, Math.min(1, (px * d.x + py * d.y + pz * d.z) / l)); return handLength(px - d.x * h, py - d.y * h, pz - d.z * h) - ra - (rb - ra) * h; }; };
   const soft = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - h * h * k / 4; }, blend = (l, k) => (x, y, z) => { let d = 1; for (const f of l) d = soft(d, f(x, y, z), k); return d; };
   // A finger: fuller on the inside, flatter on the back, with creases at the joints and raised glove padding (GLOVE) on the back of its bones.
   const step = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); }, G = GLOVE;
   const backOf = (j, d) => { const u = [0, 1, 2].map(k => j[k + 1].clone().sub(j[k]).normalize()), h = u[0].clone().cross(u[1]).normalize().add(u[1].clone().cross(u[2]).normalize()); h.addScaledVector(d, -h.dot(d)).normalize(); return d.clone().cross(h); };      // from the finger bone towards the nail side
   const digit = (j, r, first) => [0, 1, 2].slice(first).map(k => {
     const a = j[k], d = j[k + 1].clone().sub(a), l = d.length(); d.normalize(); const n = backOf(j, d), ra = r[k] * (k ? 1 : 0.92), rb = r[k + 1], last = k === 2;
-    const at = (x, y, z) => { const px = x - a.x, py = y - a.y, pz = z - a.z, s = px * d.x + py * d.y + pz * d.z, t = Math.max(0, Math.min(1, s / l)), qx = px - d.x * t * l, qy = py - d.y * t * l, qz = pz - d.z * t * l, m = Math.hypot(qx, qy, qz) || 1e-6; return [m, t, (qx * n.x + qy * n.y + qz * n.z) / m]; };
+    const at = (x, y, z) => { const px = x - a.x, py = y - a.y, pz = z - a.z, s = px * d.x + py * d.y + pz * d.z, t = Math.max(0, Math.min(1, s / l)), qx = px - d.x * t * l, qy = py - d.y * t * l, qz = pz - d.z * t * l, m = handLength(qx, qy, qz) || 1e-6; return [m, t, (qx * n.x + qy * n.y + qz * n.z) / m]; };
     const pad = (t, up) => last ? 0 : step(0.3, 0.55, up) * step(0.2, 0.32, t) * step(0.88, 0.76, t);
     const f = (x, y, z) => {
       const [m, t, up] = at(x, y, z), belly = Math.sin(t * Math.PI), under = Math.max(0, -up), e = Math.min(k > first ? t * l : 1, last ? 1 : (1 - t) * l) / G.crease[1]; let R = ra + (rb - ra) * t;
@@ -46,14 +47,14 @@ function handShape(bones, H = HAND) {
       return m - R - G.pad * pad(t, up) + G.crease[0] * Math.exp(-e * e) * under; };
     f.mark = (x, y, z) => { const [m, t, up] = at(x, y, z), e = Math.min(k > first ? t * l : 1, last ? 1 : (1 - t) * l) / 0.003; return [m - ra - (rb - ra) * t, pad(t, up), Math.max(0.8 * Math.exp(-e * e), 0.5 * Math.exp(-(((up - 0.05) / 0.22) ** 2)) * (last ? step(1, 0.6, t) : 1))]; };      // distance, padding, seams and creases
     return f; });
-  const nearBy = (f, pts) => { const c = pts.reduce((a, b) => a.clone().add(b)).divideScalar(pts.length), r = Math.max(...pts.map(q => q.distanceTo(c))) + 0.022; return (x, y, z) => { const d = Math.hypot(x - c.x, y - c.y, z - c.z) - r; return d > 0.01 ? d : f(x, y, z); }; };      // far away, a safe distance is enough
+  const nearBy = (f, pts) => { const c = pts.reduce((a, b) => a.clone().add(b)).divideScalar(pts.length), r = Math.max(...pts.map(q => q.distanceTo(c))) + 0.022; return (x, y, z) => { const d = handLength(x - c.x, y - c.y, z - c.z) - r; return d > 0.01 ? d : f(x, y, z); }; };      // far away, a safe distance is enough
   const parts = fingers.map((f, i) => digit(f.j, H.thick[i], 0)), F = parts.map((l, i) => nearBy(blend(l, 0.0025), fingers[i].j));
   const Th = H.thumb.thick, thumbParts = digit(thumb, Th, 1), thumbShape = nearBy(blend(thumbParts, 0.0025), thumb.slice(1));
   // the back of the hand: one raised guard over the four knuckles, and shallow grooves between the bones behind it
   const ridge = fingers.map(({ back, j }) => { const m = j[0].clone().sub(back), l = m.length(); m.normalize(); const u = j[1].clone().sub(j[0]).normalize(), way = m.clone().add(u).normalize(), n = backOf(j, m).add(backOf(j, u)).normalize(); return { back, k: j[0], m, l, way, n }; });
   const hood = (x, y, z) => {      // [guard, groove]
-    let low = 1, next = 1, near = ridge[0]; for (const b of ridge) { const px = x - b.k.x, py = y - b.k.y, pz = z - b.k.z, t = Math.max(-b.l, Math.min(0.3 * b.l, px * b.m.x + py * b.m.y + pz * b.m.z)), d = Math.hypot(px - b.m.x * t, py - b.m.y * t, pz - b.m.z * t); if (d < low) { next = low; low = d; near = b; } else if (d < next) next = d; }
-    const px = x - near.k.x, py = y - near.k.y, pz = z - near.k.z, along = px * near.way.x + py * near.way.y + pz * near.way.z, up = (px * near.n.x + py * near.n.y + pz * near.n.z) / (Math.hypot(px, py, pz) || 1), out = px * near.n.x + py * near.n.y + pz * near.n.z, m = px * near.m.x + py * near.m.y + pz * near.m.z;
+    let low = 1, next = 1, near = ridge[0]; for (const b of ridge) { const px = x - b.k.x, py = y - b.k.y, pz = z - b.k.z, t = Math.max(-b.l, Math.min(0.3 * b.l, px * b.m.x + py * b.m.y + pz * b.m.z)), d = handLength(px - b.m.x * t, py - b.m.y * t, pz - b.m.z * t); if (d < low) { next = low; low = d; near = b; } else if (d < next) next = d; }
+    const px = x - near.k.x, py = y - near.k.y, pz = z - near.k.z, along = px * near.way.x + py * near.way.y + pz * near.way.z, up = (px * near.n.x + py * near.n.y + pz * near.n.z) / (handLength(px, py, pz) || 1), out = px * near.n.x + py * near.n.y + pz * near.n.z, m = px * near.m.x + py * near.m.y + pz * near.m.z;
     const guard = step(0.3, 0.5, up) * step(-0.0165, -0.0135, along) * step(0.0115, 0.0085, along) * step(0.004, 0.0065, out); return [guard, step(0.003, 0, next - low) * step(-0.018, -0.024, m) * step(-0.052, -0.04, m) * step(0.004, 0.008, out)]; };
   const across = fingers[3].back.clone().sub(fingers[0].back).normalize(), side = k => wrist.clone().addScaledVector(across, k), arm = V(...H.elbow).normalize().multiplyScalar(0.05);
   const palm = blend([...fingers.map((f, i) => bone(f.j[0], f.back, H.thick[i][0], 0.0145)), ...fingers.map((f, i) => { const k = H.out ? f.j[0].clone().add(V(...H.out)) : f.j[0].clone().multiply(V(1.13, 1.13, 1)); return bone(k, mix(k, f.back, 0.3), 0.0098, 0.007); }), ...[-1, 1].flatMap(s => [bone(mix(fingers[0].back, fingers[3].back, s < 0 ? 0.1 : 0.9), side(s * 0.011), 0.0155, 0.0185), bone(side(s * 0.011), side(s * 0.011).add(arm), 0.0185, 0.02)]),
@@ -144,7 +145,7 @@ const RIFLE_RIGHT = {
   gun(x, y, z) {      // grip, receiver, trigger guard with its opening
     const G = RIFLE_RIGHT.grip; let i = 0; while (i < 4 && y < G[i + 1][1]) i++; const a = G[i], b = G[i + 1], t = Math.max(-0.5, Math.min(1.5, (a[1] - y) / (a[1] - b[1]))), h = (a[2] + (b[2] - a[2]) * t) * 1.13, w = 0.0142, ax = Math.abs(x);
     const q = ((ax / w) ** 2.5 + (Math.abs(z - a[0] - (b[0] - a[0]) * t) / h) ** 2.5) ** 0.4;
-    const box = (hx, y0, y1, z0, z1) => { const dx = ax - hx, dy = Math.max(y0 - y, y - y1), dz = Math.max(z0 - z, z - z1), o = Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)); return o > 0 ? o : Math.max(dx, dy, dz); };
+    const box = (hx, y0, y1, z0, z1) => { const dx = ax - hx, dy = Math.max(y0 - y, y - y1), dz = Math.max(z0 - z, z - z1), o = handLength(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)); return o > 0 ? o : Math.max(dx, dy, dz); };
     return Math.min(Math.max((q - 1) * w, -0.197 - y, y + 0.108), box(0.0146, -0.112, -0.045, -0.06, 0.0916), box(0.0135, -0.1015, -0.045, 0.09, 0.1115), Math.max(box(0.0058, -0.1398, -0.112, 0.0017, 0.0578), -box(9, -0.1322, -0.1, 0.0053, 0.0479))) + 0.0007;
   },
 };

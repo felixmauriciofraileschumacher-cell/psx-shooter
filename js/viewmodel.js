@@ -66,7 +66,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     rifleLength(kind); Object.assign(HOLD.rifle, { tip: RIFLE.muzzle, bore: RIFLE.bore, port: RIFLE.port }); const r = rifles[kind] ??= (() => { const g = new THREE.Group(); rigs.rifle.add(g); const made = makeRifle(g, skin); if (made.scope) made.scope.lens.material = lensPic.glass; return { g, made, lens: RIFLE.lens }; })();
     for (const k in rifles) rifles[k].g.visible = k === kind; RIFLE.lens = r.lens; const turned = selector ? selector.rotation.x : 0; rifle = r.made; ({ selector, mag, left } = rifle); selector.rotation.x = turned; rifle.setSight(GEAR.sight);
   }
-  setRifle(GEAR.rifle);
+  { let first = 'KS-3'; try { const saved = localStorage.getItem('barrel'); if (Object.hasOwn(BARRELS, saved || '')) first = saved; } catch { /* storage off */ } setRifle(first); }      // the rifle chosen in the menu, so no other one is built while loading
   let sight = null;      // where the red dot is, sideways from the middle, as a share of the picture height. null = not aiming. hud.js draws it
   const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.011), new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.45 })); flash.visible = false; root.add(flash);
 

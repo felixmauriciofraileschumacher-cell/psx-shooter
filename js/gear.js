@@ -215,7 +215,7 @@ hollow(T, B, [[0.0198, S, 1.1], [0.0178, S, 1.1], [0.0172, S + 0.0007, 0.8], [0.
   // --- hands ---
   // Left hand: C-clamp grip, see js/hand.js. Thumb over the top rail behind the laser, palm against the left side, fingers underneath.
   const left = group(), y = B, Z = G + (mcx ? MCX.hold : sr ? SR.hold : 0.132), H1 = mcx ? MCX.hand : HAND, joints = handBones(H1); let skin = 0, rig = null;
-  { const skinOf = handSkin([0, y, Z], mcx || sr ? () => 1 : glovePadding, H1);
+  { const plain = mcx || sr, kept = H1.skins ??= {}, skinOf = kept[[y, Z, plain]] ??= handSkin([0, y, Z], plain ? () => 1 : glovePadding, H1);      // built once for each place it holds
     skin = skinOf.triangles; rig = handRig(skinOf, material, [0, y, Z], joints); left.add(...rig.meshes, ...rig.bones); }
   { const [wx, wy, wz] = H1.wrist, W = [wx, y + wy, Z + wz]; leftForearm(b, W, W.map((v, i) => v + H1.elbow[i])); }
   finish(left);
