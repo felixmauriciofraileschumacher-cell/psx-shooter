@@ -30,7 +30,7 @@ function makeTouch(game) {
 #touch-menu{position:absolute;left:50%;bottom:calc(24px*var(--u));transform:translateX(-50%);display:flex;gap:4px}#touch .pad.box{position:static;border-radius:0;height:calc(44px*var(--u));min-width:calc(44px*var(--u))}
 #weapon-switch{font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;white-space:nowrap}#touch #weapon-switch{padding:0 calc(12px*var(--u))}
 #touch #act.hold{background:linear-gradient(0deg,#fff6 var(--held,0%),#0000 0) border-box no-repeat,#0003}
-#touch [hidden]{display:none!important}#turn{display:none}
+#touch .fixed img{opacity:.35}#touch .fixed.down{background:#0003}#touch [hidden]{display:none!important}#turn{display:none}
 .touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
 .touch #gunpic{right:auto!important;left:50%;transform:translateX(-50%);bottom:78px!important}
 @media (orientation:portrait){.touch #turn{display:grid;place-content:center;position:fixed;inset:0;z-index:4;padding:24px;text-align:center;background:#121212;color:#d0d0d0;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace}}`;
@@ -39,8 +39,8 @@ function makeTouch(game) {
   for (const p of PADS) { const e = el[p.id] = make(p.id, 'pad'); e.setAttribute('role', 'button'); e.setAttribute('aria-label', p.id.replace(/-/g, ' ')); if (p.icon) { const i = img[p.id] = new Image(); i.alt = ''; i.draggable = false; e.append(i); } }
   root.addEventListener('error', e => { const i = e.target, n = +(i.dataset.again || 0); if (n < 3) { i.dataset.again = n + 1; setTimeout(() => { i.src = i.src.split('?')[0] + '?' + (n + 1); }, 400 * (n + 1)); } }, true);      // an icon that got lost on the way is fetched again
   const knob = document.createElement('div'); knob.id = 'knob'; el['walking-pad'].append(knob);
-  const bar = make('touch-menu', ''), pause = el.pause = make('pause-menu', 'pad box', bar), name = el.swap = make('weapon-switch', 'pad box', bar), act = el.act, turn = document.createElement('div');
-  img.pause = new Image(); img.pause.alt = ''; pause.append(img.pause); turn.id = 'turn'; turn.textContent = 'Turn your phone sideways'; document.body.append(root, turn);
+  const bar = make('touch-menu', ''), pause = el.pause = make('pause-menu', 'pad box', bar), name = el.swap = make('weapon-switch', 'pad box', bar), mode = el.mode = make('fire-mode', 'pad box', bar), act = el.act, turn = document.createElement('div');
+  img.pause = new Image(); img.pause.alt = ''; pause.append(img.pause); img.mode = new Image(); img.mode.alt = ''; mode.append(img.mode); turn.id = 'turn'; turn.textContent = 'Turn your phone sideways'; document.body.append(root, turn);
 
   // icons: every pixel of the drawing covers a whole number of screen pixels, as close as possible to the size in the design
   let u = 1; const shown = {};
@@ -48,14 +48,14 @@ function makeTouch(game) {
   function size() {
     u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; root.style.setProperty('--u', u); root.style.setProperty('--label', Math.max(1, Math.round(12 * u * d / 10)) * 10 / d + 'px');
     for (const p of PADS) { const c = el[p.id].style; c.width = c.height = p.size * u + 'px'; c.bottom = (390 - p.top - p.size) * u + 'px'; if (p.left !== undefined) c.left = `calc(${p.left * u}px + var(--l))`; else c.right = `calc(${p.right * u}px + var(--r))`; if (p.icon) icon(p.id, p.icon, p.of); }
-    icon('pause', 'menu', 24);
+    icon('pause', 'menu', 24); icon('mode', 'semi-solid', 24);
     const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)'; document.body.append(probe); const c = getComputedStyle(probe); me.side = Math.max(parseFloat(c.paddingLeft) || 0, parseFloat(c.paddingRight) || 0); probe.remove();
   }
 
   // fingers: what each one does, until it is lifted
   const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0;
   const LOOKS = new Set(['look', 'fire', 'aim', 'aim-and-fire']);      // dragging on these turns the view too
-  const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF' };
+  const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF', mode: 'KeyZ' };
   function stick(e) {
     const b = el['walking-pad'].getBoundingClientRect(), most = THUMB.push * u; let x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; const far = Math.hypot(x, y), k = far > most ? most / far : 1; x *= k; y *= k;
     knob.style.transform = `translate(${x}px,${y}px)`; const r = Math.min(1, far / most), g = r < THUMB.dead ? 0 : (r - THUMB.dead) / (1 - THUMB.dead) / Math.max(r, 1e-6) / most; me.s = x * g; me.f = -y * g;
@@ -100,6 +100,7 @@ function makeTouch(game) {
       set('aim', aim); set('run', run); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on);
       icon('aim', aim ? 'reticle-solid' : 'reticle', 24); icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24);
       if (name.textContent !== GUN.name) name.textContent = GUN.name;
+      const auto = gun.auto && GUN.auto; icon('mode', auto ? 'auto-solid' : 'semi-solid', 24); mode.classList.toggle('fixed', !GUN.auto); mode.setAttribute('aria-label', auto ? 'automatic' : GUN.auto ? 'semi' : 'semi only');      // the mode you are in; dimmed on guns that only have semi
       // doors, breaking in and documents: only an icon, of what a tap does. Breaking in fills the button from bottom to top
       const p = v.prompt; act.hidden = v.dead || !p;
       if (p) { const hold = p[2] != null, what = /documents/.test(p[1]) ? 'document' : /^Close/.test(p[1]) ? 'door-close' : 'door-open'; icon('act', what + '-solid', 24); act.classList.toggle('hold', hold); act.style.setProperty('--held', (p[2] || 0) * 100 + '%'); if (act.dataset.t !== p[1]) act.setAttribute('aria-label', act.dataset.t = p[1]); }
