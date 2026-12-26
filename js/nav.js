@@ -2,7 +2,7 @@
 const NAV = (() => {
   const C = 0.3, R = 0.25, nodes = new Map();
   const inside = (b, x, z, r) => x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1;
-  function floorAt(x, z, y) { let f = -50; for (const b of LEVEL.boxes) if (b.y1 <= y + 0.36 && b.y1 > f && inside(b, x, z, R)) f = b.y1; return f; }
+  function floorAt(x, z, y, r = R) { let f = -50; for (const b of LEVEL.boxes) if (b.y1 <= y + 0.36 && b.y1 > f && inside(b, x, z, r)) f = b.y1; return f; }
   const clear = (x, z, y) => !LEVEL.boxes.some(b => inside(b, x, z, R) && y + 1.7 > b.y0 && y + 0.36 < b.y1);
   const key = (i, k, y) => i + ',' + k + ',' + Math.round(y * 4);
   function add(i, k, near) {
@@ -38,8 +38,8 @@ const NAV = (() => {
   // can you walk straight from a point to a node?
   function straight(x, z, y, n) {
     const d = Math.hypot(n.x - x, n.z - z), s = Math.ceil(d / 0.12); let h = y;
-    for (let i = 1; i <= s; i++) { const px = x + (n.x - x) * i / s, pz = z + (n.z - z) * i / s, f = floorAt(px, pz, h); if (Math.abs(f - h) > 0.36 || !clear(px, pz, f)) return false; h = f; }
-    return true;
+    for (let i = 1; i <= s; i++) { const px = x + (n.x - x) * i / s, pz = z + (n.z - z) * i / s, f = floorAt(px, pz, h); if (Math.abs(f - h) > 0.36 || f - floorAt(px, pz, f, 0.16) > 0.5 || !clear(px, pz, f)) return false; h = f; }      // the second one: not right along an edge you could fall from, such as the opening above the outside stairs
+    return Math.abs(h - n.y) < 0.05;      // not a spot right above or below it
   }
   return { nodes, route, straight, floorAt, clear, nearest };
 })();

@@ -13,6 +13,18 @@ function chooseFall(t) {
   const score = { back: -front, front: front + (t.hurt.part === 'legs' ? 0.9 : 0.1), left: -right, right }; for (const k in score) score[k] += Math.random() * 0.7;
   return Object.keys(ways).sort((a, b) => score[b] - score[a]).find(k => room(ways[k])) || 'slump';
 }
+// Room beside the body: the arms spread, and next to a wall they would stick out on the other side. So while falling the body moves away from walls, at most by what is missing. Returns [x, z] in metres
+const BODY_WIDE = { back: 0.86, front: 0.5, left: 0.5, right: 0.5, slump: 0.6 };      // room it needs on each side of the middle
+function makeWay(t, fall) {
+  const c = Math.cos(t.rot), s = Math.sin(t.rot), [lx, lz] = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0], slump: [0, 1] }[fall], w = [lx * c + lz * s, -lx * s + lz * c], need = BODY_WIDE[fall], along = fall === 'slump' ? [0] : [0, 0.75, 1.5], out = [0, 0];
+  const free = (n, at) => Math.min(...at.map(a => Math.max(0, shootRay([t.x + out[0] + w[0] * a, t.y + 0.3, t.z + out[1] + w[1] * a], [n[0], 0, n[1]], true).t)));
+  for (const n of fall === 'slump' ? [w, [-w[1], w[0]]] : [[-w[1], w[0]]]) {
+    const a = free(n, along), b = free([-n[0], -n[1]], along); if (a >= need && b >= need) continue;
+    const d = a + b < need * 2 ? (a - b) / 2 : a < need ? a - need : need - b, x = out[0] + n[0] * d, z = out[1] + n[1] * d;
+    if (along.every(q => Math.abs(shootRay([t.x + x + w[0] * q, t.y + 0.5, t.z + z + w[1] * q], [0, -1, 0], true).t - 0.5) < 0.08)) { out[0] = x; out[1] = z; }      // not over a step or an edge
+  }
+  return out;
+}
 function makeBodies(scene, art, blood) {
   const clamp = v => Math.max(0, Math.min(1, v)), smooth = v => { v = clamp(v); return v * v * (3 - 2 * v); };
   const HIP = PERSON.hip, GUN_AT = PERSON.gunAt, DROP = 0.01;
@@ -33,6 +45,8 @@ function makeBodies(scene, art, blood) {
     const flatSpeed = Math.hypot(d.v[0], d.v[2]);
     if (flatSpeed > 0.01 && shootRay([p.x, p.y, p.z], [d.v[0] / flatSpeed, 0, d.v[2] / flatSpeed], true).t < 0.5 + flatSpeed * dt) d.v[0] = d.v[2] = 0;     // stop at walls
     d.v[1] -= 9.8 * dt; p.x += d.v[0] * dt; p.y += d.v[1] * dt; p.z += d.v[2] * dt;
+    // it stays on the soldier's side of walls, also low ones such as around the terrace: it is held higher than those, and would fall over them
+    const ox = p.x - t.x, oz = p.z - t.z, far = Math.hypot(ox, oz); if (far > 0.01) { const most = Math.max(0, shootRay([t.x, t.y + 0.5, t.z], [ox / far, 0, oz / far], true).t - 0.45); if (far > most) { const k = Math.max(most, far - 4 * dt) / far; p.x = t.x + ox * k; p.z = t.z + oz * k; } }
     const floor = p.y + 0.4 - shootRay([p.x, p.y + 0.4, p.z], [0, -1, 0], true).t + 0.03;
     if (p.y <= floor && d.v[1] < 0) {
       p.y = floor; if (d.hit < 2) life.events.push({ type: 'clatter', from: t, soft: d.hit }); d.hit++;
@@ -46,7 +60,7 @@ function makeBodies(scene, art, blood) {
     for (const g of [b.torso, b.head, b.armL, b.armR, b.arms]) g.rotation.set(0, 0, 0); b.hips.position.y = HIP; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
   }
   function pose(t, dt) {
-    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.lie = Math.random(); b.from = b.arms.rotation.x; dropRifle(t); }
+    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.way = makeWay(t, b.fall); b.lie = Math.random(); b.from = b.arms.rotation.x; dropRifle(t); }
     const was = b.dead, total = t.hurt.part === 'head' ? BODY_FALL.headTime : BODY_FALL.time; b.dead += dt;
     const k = b.dead / total; if (was / total < BODY_FALL.land && k >= BODY_FALL.land) { life.events.push({ type: 'thud', from: t }); b.bleed = true; }
     if (b.bleed && k >= 1.1) { b.bleed = false; m.updateMatrixWorld(true); blood.pool(t); }
@@ -58,7 +72,7 @@ function makeBodies(scene, art, blood) {
     b.limbs.forEach(l => { l.up.quaternion.slerpQuaternions(l.held[0], l.loose[0], limp); l.fore.quaternion.slerpQuaternions(l.held[1], l.loose[1], limp); });      // the elbows relax
     const turn = Math.PI / 2 * topple - bounce * topple; m.rotation.set(0, t.rot, 0);
     if (b.fall === 'back') m.rotation.x = -turn; if (b.fall === 'front') m.rotation.x = turn; if (b.fall === 'left') m.rotation.z = turn; if (b.fall === 'right') m.rotation.z = -turn;
-    const side = b.fall === 'left' || b.fall === 'right'; m.position.set(t.x, t.y + (slump ? 0 : (side ? 0.28 : 0.14) * topple), t.z);
+    const side = b.fall === 'left' || b.fall === 'right'; const aside = smooth(k * 1.15); m.position.set(t.x + b.way[0] * aside, t.y + (slump ? 0 : (side ? 0.28 : 0.14) * topple), t.z + b.way[1] * aside);
     b.torso.rotation.x = slump ? 0.75 * limp : b.fall === 'back' ? 0.35 * buckle * (1 - topple) : b.fall === 'front' ? 0.3 * buckle * (1 - topple) : 0.3 * limp; b.torso.rotation.y = (b.lie - 0.5) * 0.4 * limp;
     b.head.rotation.x = slump ? 0.7 * limp : b.fall === 'back' ? -0.25 * limp : 0.15 * limp; b.head.rotation.z = (b.lie - 0.5) * 1.1 * limp;
     // the arms let go and spread

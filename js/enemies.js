@@ -111,6 +111,7 @@ function walkTo(t, goal, speed, dt) {
   if (leaves(t.y, t.y + 1.75).some(k => { const g = leafGap(k, nx, nz).dist; return k.open && k.swing === 1 && g < LEAF.foe + LEAF.half && g < leafGap(k, t.x, t.z).dist - 1e-6; })) { t.path = null; return false; }
   t.held = Math.max(0, (t.held || 0) - dt);
   const blocked = targets.some(o => o !== t && !o.down && Math.abs(o.y - t.y) < 1 && Math.hypot(o.x - nx, o.z - nz) < 0.5 && Math.hypot(o.x - nx, o.z - nz) < Math.hypot(o.x - t.x, o.z - t.z)) || Math.hypot(player.x - nx, player.z - nz) < 0.6 && Math.abs(player.y - t.y) < 1;
+  if (t.y - NAV.floorAt(nx, nz, t.y) > 0.5) { t.path = t.goal = null; t.trim = 1; return false; }      // never step off an edge: look for the way again, without shortcuts
   if (blocked && t.stuck < 1.2) { t.stuck += dt; return false; }      // wait for the other one, then squeeze past
   if (!blocked) t.stuck = Math.max(0, t.stuck - dt);
   t.x = nx; t.z = nz; t.y = NAV.floorAt(nx, nz, t.y); t.heading = Math.atan2(dx, dz); t.moving = speed; t.walked += step;
