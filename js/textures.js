@@ -239,15 +239,34 @@ function makeTextures() {
     make('ammoText', 64, 26, null, (u, v) => lit([62, 68, 46], grain(0.1)), (g, w) => { g.fillStyle = '#c2a950'; text(g, w, [['7.62x39', 8, 13], ['180 RDS', 20, 10]]); });
     make('carton', 32, 32, [0.3, 0.3], (u, v) => lit(mix([134, 108, 72], [104, 82, 56], step(0.45, 0.8, a(u, v)) * 0.7), grain(0.12))); }
   // --- on the walls of the stair room and upstairs (js/furniture.js) ---
+  let second;
   { const a = cloud(4), b = noise(3, 24);
     make('swordFlag', 160, 100, null, (u, v) => lit(mix([25, 25, 27], [46, 42, 38], step(0.5, 0.85, a(u, v)) * 0.7), grain(0.16)), (g, w, h) => {      // two crossed sabres, points up
       for (const s of [-1, 1]) for (const [grow, colour] of [[1.6, '#1b1b1d'], [0, '#b9b9b4']]) { g.save(); g.translate(w / 2, h * 0.54); g.scale(s, 1); g.rotate(0.84); g.fillStyle = g.strokeStyle = colour; g.lineWidth = grow * 2; g.beginPath(); g.moveTo(-3, 24); g.quadraticCurveTo(3.5, -14, -9, -47); g.quadraticCurveTo(11, -16, 3.4, 24); g.closePath(); g.fill(); if (grow) g.stroke(); g.fillRect(-10 - grow, 23 - grow, 20 + grow * 2, 4 + grow * 2); g.fillRect(-2.5 - grow, 26, 5 + grow * 2, 13); g.beginPath(); g.arc(0, 41, 4 + grow, 0, 7); g.fill(); if (!grow) { g.fillStyle = '#85857f'; g.fillRect(-2.5, 29, 5, 1.5); g.fillRect(-2.5, 33, 5, 1.5); g.strokeStyle = '#8f8f8a'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 21); g.quadraticCurveTo(6.5, -12, -3, -34); g.stroke(); } g.restore(); } });
     make('kilim', 120, 76, null, (u, v) => { const X = u * 5 % 1, e = Math.min(u * 1.6, (1 - u) * 1.6, v, 1 - v), d = Math.abs(X - 0.5) * 2 + Math.abs(v - 0.5) * 3.1, q = Math.floor(d * 7), z = Math.abs((u * 24) % 2 - 1); const c = e < 0.03 ? [40, 34, 34] : e < 0.13 ? (z > (e - 0.03) * 10 ? [150, 122, 78] : [104, 34, 30]) : e < 0.155 ? [156, 140, 106] : d < 1.15 ? [[156, 140, 106], [112, 36, 30], [36, 48, 62], [160, 116, 56], [112, 36, 30], [156, 140, 106], [36, 48, 62], [160, 116, 56], [40, 34, 34]][q] : [118, 42, 34]; return lit(mix(c, [84, 66, 50], step(0.45, 0.85, a(u, v)) * 0.5), grain(0.14)); });
     make('cork', 48, 48, [0.4, 0.4], (u, v) => lit(mix([142, 104, 66], [112, 80, 50], b(u, v)), (0.92 + 0.12 * a(u, v)) * grain(0.2)));
-    make('portrait', 34, 44, null, (u, v) => { const x = u - 0.5, head = Math.hypot(x * 1.25, v - 0.6) < 0.155, scarf = Math.hypot(x * 1.1, v - 0.63) < 0.21 && !(head && v < 0.68), body = v < 0.42 && Math.abs(x) < 0.16 + 0.62 * (0.42 - v), beard = head && v < 0.56; return lit(scarf ? [168, 158, 138] : beard ? [58, 48, 40] : head ? [150, 114, 84] : body ? [84, 78, 66] : mix([138, 126, 102], [104, 98, 84], v), grain(0.1)); });
+    // framed pictures of palm trees: a faded photo with sand, a hazy sky and one or two palms. palms: [foot, crown (x, y), length of the leaves, how much darker], in pixels of the picture
+    const LEAVES = [[1.5, 0.16], [0.8, 0.13], [0.15, 0.1], [-0.6, 0.06], [2.8, 0.3]];      // how steeply a leaf starts, how much it hangs
+    const palmPicture = (name, palms) => make(name, 34, 44, null, (u, v) => {
+      const X = u * 34, Y = v * 44, dune = 9 + 1.6 * Math.sin(X * 0.24 + 1); let c = Y < dune ? (Y < dune - 5 ? [104, 86, 58] : [128, 106, 72]) : mix([176, 156, 120], [118, 128, 124], (v - 0.2) * 1.25);
+      if (Y >= dune && Y < dune + 2.5 + 1.2 * Math.sin(X * 0.7)) c = [112, 112, 88];      // bushes far away
+      for (const [foot, cx, cy, long, k] of palms) {
+        const t = (Y - 6) / (cy - 6), mid = foot + (cx - foot) * t * t, d = X - cx, e = Math.abs(d); if (t >= 0 && t <= 1 && Math.abs(X - mid) < 1.35 - 0.5 * t) c = lit(X < mid ? [104, 80, 54] : [74, 56, 40], k * (Math.floor(Y) % 3 ? 1 : 0.8));
+        for (const [i, [up, hang]] of LEAVES.entries()) { const reach = long * (i === 4 ? 0.45 : 1 - i * 0.03), y = cy + up * e - hang * e * e * (11 / long); if (e < reach && Y < y + 0.9 && Y > y - 1.1 - (Math.floor(X) % 2) * 1.2 * (1 - e / reach)) c = lit(d < 0 ? [82, 90, 56] : [58, 66, 42], k * (i % 2 ? 1 : 0.86)); }
+        if (Math.hypot(d, Y - cy + 1) < 1.7) c = lit([92, 60, 34], k);
+      }
+      return lit(c, grain(0.1)); });
+    palmPicture('palmPhoto', [[14, 18, 30, 12, 1]]); second = () => palmPicture('palmPhoto2', [[25, 22, 23, 8.5, 1.12], [9, 12, 33, 10.5, 0.95]]);
     make('housePlan', 96, 76, null, (u, v) => lit(mix([172, 164, 138], [136, 118, 88], step(0.5, 0.9, a(u, v)) * 0.6), grain(0.05)), (g, w, h) => {      // the ground floor of this house, drawn by hand
       const X = x => 12 + x * 6, Y = z => 68 + z * 5.6, line = (...p) => { g.beginPath(); p.forEach(([x, z], i) => i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z))); g.stroke(); }; g.strokeStyle = '#2c3a5c'; g.lineWidth = 1.7; line([0, 0], [8.5, 0]); line([9.5, 0], [12, 0], [12, -3.6]); line([12, -4.6], [12, -10], [5.5, -10]); line([4.5, -10], [0, -10], [0, -1.5]); line([0, -0.5], [0, 0]); g.lineWidth = 1.2; line([6, 0], [6, -1.8]); line([6, -3.6], [6, -10]); line([0, -5], [4.2, -5]); line([5.2, -5], [7, -5]); line([8.4, -5], [12, -5]); g.lineWidth = 0.8; for (let x = 7; x < 11; x += 0.6) line([x, -10], [x, -8.5]); line([7, -8.5], [11, -8.5]);
       g.strokeStyle = '#a81e14'; g.lineWidth = 1.5; line([9, 2], [9, -3], [7.6, -4.4], [6.5, -7.5]); line([5.9, -6.9], [6.5, -7.5], [7, -6.8]); for (const [x, z] of [[2, -8], [3, -2]]) { line([x - 0.5, z - 0.5], [x + 0.5, z + 0.5]); line([x - 0.5, z + 0.5], [x + 0.5, z - 0.5]); } }); }
   { const a = cloud(4), b = cloud(7); make('burnt', 64, 64, [1.6, 1.6], (u, v) => lit(mix(mix([44, 40, 38], [112, 66, 40], step(0.42, 0.66, a(u, v))), [132, 122, 112], step(0.66, 0.8, b(u, v)) * 0.55), grain(0.2))); }      // metal after a fire: soot, rust and ash
+  // at the end, so the pictures above keep their random dirt
+  { second();
+    // the man on the planning board: short dark hair, moustache and stubble, like a passport photo. In pixels of the picture
+    make('man', 34, 44, null, (u, v) => { const X = u * 34 - 17, Y = v * 44, e = Math.abs(X), head = Math.hypot(X / 6.2, (Y - 27) / 8.4) < 1, ear = Math.hypot((e - 6.4) / 1.3, (Y - 26.5) / 2.2) < 1, hair = Math.hypot(X / 6.9, (Y - 28.5) / 8.6) < 1 && (Y > 31.5 + (e < 4 ? 0.8 : 0) || (e > 5 && Y > 28)), neck = e < 3.4 && Y > 12 && Y < 22, body = Y < 15.5 - Math.max(0, e - 3) * 0.42, collar = body && e < 4.6 && Y > 9.5 + e * 0.2 && Y > 15 - (4.6 - e) * 1.6;
+      let c = mix([150, 140, 118], [120, 116, 102], v); if (body) c = X < 0 ? [70, 76, 74] : [58, 64, 62]; if (neck && !(body && e > 2.4)) c = [126, 94, 68]; if (collar && e > 2.4) c = [92, 98, 94]; if (ear) c = [138, 102, 74]; if (head) c = X < 2.5 ? [164, 124, 92] : [138, 102, 74];
+      if (head && Y < 23.5) c = mix(c, [58, 48, 40], 0.45); if (hair) c = [44, 36, 30]; if (head && !hair) { if (e > 1.4 && e < 4.4 && Y > 29 && Y < 30) c = [48, 38, 32]; if (e > 2 && e < 4 && Y > 27 && Y < 28) c = [40, 32, 28]; if (e < 1 && Y > 24 && Y < 25) c = [122, 88, 64]; if (e < 3.2 && Y > 22 && Y < 24) c = [46, 38, 32]; if (e < 1.6 && Y > 20.6 && Y < 21.6) c = [116, 72, 58]; }
+      return lit(c, grain(0.1)); }); }
   return out;
 }
