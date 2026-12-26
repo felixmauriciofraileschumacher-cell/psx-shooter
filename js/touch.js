@@ -30,6 +30,7 @@ function makeTouch(game) {
 #touch-menu{position:absolute;left:50%;bottom:calc(24px*var(--u));transform:translateX(-50%);display:flex;gap:4px}#touch .pad.box{position:static;border-radius:0;height:calc(44px*var(--u));min-width:calc(44px*var(--u))}
 #weapon-switch{font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;white-space:nowrap}#touch #weapon-switch{padding:0 calc(12px*var(--u))}
 #touch #act.hold{background:linear-gradient(0deg,#fff6 var(--held,0%),#0000 0) border-box no-repeat,#0003}
+#hold-text{position:absolute;left:0;right:0;bottom:calc(100% + 6px*var(--u));text-align:center;pointer-events:none;font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:0 1px 2px #000c}
 #touch .fixed img{opacity:.35}#touch .fixed.down{background:#0003}#touch [hidden]{display:none!important}#turn{display:none}
 .touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
 .touch #gunpic{right:auto!important;left:50%;transform:translateX(-50%);bottom:78px!important}
@@ -38,6 +39,7 @@ function makeTouch(game) {
   const make = (id, cls, to = root) => { const e = document.createElement('div'); e.id = id; e.className = cls; to.append(e); return e; }, el = {}, img = {};
   for (const p of PADS) { const e = el[p.id] = make(p.id, 'pad'); e.setAttribute('role', 'button'); e.setAttribute('aria-label', p.id.replace(/-/g, ' ')); if (p.icon) { const i = img[p.id] = new Image(); i.alt = ''; i.draggable = false; e.append(i); } }
   root.addEventListener('error', e => { const i = e.target, n = +(i.dataset.again || 0); if (n < 3) { i.dataset.again = n + 1; setTimeout(() => { i.src = i.src.split('?')[0] + '?' + (n + 1); }, 400 * (n + 1)); } }, true);      // an icon that got lost on the way is fetched again
+  const holdText = document.createElement('span'); holdText.id = 'hold-text'; holdText.textContent = 'HOLD'; holdText.hidden = true; el.act.append(holdText);
   const knob = document.createElement('div'); knob.id = 'knob'; el['walking-pad'].append(knob);
   const bar = make('touch-menu', ''), pause = el.pause = make('pause-menu', 'pad box', bar), name = el.swap = make('weapon-switch', 'pad box', bar), mode = el.mode = make('fire-mode', 'pad box', bar), act = el.act, turn = document.createElement('div');
   img.pause = new Image(); img.pause.alt = ''; pause.append(img.pause); img.mode = new Image(); img.mode.alt = ''; mode.append(img.mode); turn.id = 'turn'; turn.textContent = 'Turn your phone sideways'; document.body.append(root, turn);
@@ -104,7 +106,7 @@ function makeTouch(game) {
       const auto = gun.auto && GUN.auto; icon('mode', auto ? 'auto-solid' : 'semi-solid', 24); mode.classList.toggle('fixed', !GUN.auto); mode.setAttribute('aria-label', auto ? 'automatic' : GUN.auto ? 'semi' : 'semi only');      // the mode you are in; dimmed on guns that only have semi
       // doors, breaking in and documents: only an icon, of what a tap does. Breaking in fills the button from bottom to top
       const p = v.prompt; act.hidden = v.dead || !p;
-      if (p) { const hold = p[2] != null, what = /documents/.test(p[1]) ? 'document' : /^Close/.test(p[1]) ? 'door-close' : 'door-open'; icon('act', what + '-solid', 24); act.classList.toggle('hold', hold); act.style.setProperty('--held', (p[2] || 0) * 100 + '%'); if (act.dataset.t !== p[1]) act.setAttribute('aria-label', act.dataset.t = p[1]); }
+      if (p) { const hold = p[2] != null, what = /documents/.test(p[1]) ? 'document' : hold ? 'break-in' : /^Close/.test(p[1]) ? 'door-close' : 'door-open'; icon('act', what + '-solid', 24); act.classList.toggle('hold', hold); holdText.hidden = !hold; act.style.setProperty('--held', (p[2] || 0) * 100 + '%'); if (act.dataset.t !== p[1]) act.setAttribute('aria-label', act.dataset.t = p[1]); }
     },
   };
   size(); return me;
