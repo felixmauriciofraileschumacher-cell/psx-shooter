@@ -1,8 +1,8 @@
 // Touch controls for phones. Only there on touch screens, or with ?touch behind the address to try them with a mouse.
 // Layout from the user's Figma file "PSX Shooter", frame "Touch layout- General", 844 x 390.
 const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches || /[?&]touch\b/.test(location.search);
-// look: degrees the view turns per pixel of your thumb, at sensitivity 7. glue: seconds the gun stays up after letting go of aim-and-shoot. wait: seconds a quick tap on it waits for the gun to be up. dead: part of the stick without effect. push: how far the knob moves, in pixels
-const THUMB = { look: 0.3, glue: 0.5, wait: 1.2, dead: 0.14, push: 46 };
+// look: degrees the view turns per pixel of your thumb, at sensitivity 7. glue: seconds the gun stays up after letting go of aim-and-shoot. wait: seconds a quick tap on it waits for the gun to be up. pull: holding aim-and-shoot on semi pulls the trigger again and again: at least this many seconds apart, or this many times the gun's shortest time between shots, and each time up to this share sooner or later. dead: part of the stick without effect. push: how far the knob moves, in pixels
+const THUMB = { look: 0.3, glue: 0.5, wait: 1.2, pull: [0.27, 1.9, 0.14], dead: 0.14, push: 46 };
 // left or right: distance to that side, top: in the frame of 390 high, size, icon and its size, all in pixels of the design. The names are those of the layers
 const PADS = [
   { id: 'walking-pad', left: 54, top: 212, size: 124 },
@@ -44,6 +44,7 @@ function makeTouch(game) {
 
   // icons: every pixel of the drawing covers a whole number of screen pixels, as close as possible to the size in the design
   let u = 1; const shown = {};
+  const nextPull = () => { const [least, times, uneven] = THUMB.pull; return Math.max(least, 60 / GUN.rpm * times) * (1 + (Math.random() * 2 - 1) * uneven); };      // uneven, like a real finger
   const icon = (id, file, of) => { const n = WIDE.has(file) ? 19 : 15, d = devicePixelRatio || 1, s = Math.max(1, Math.round(of * u * d / n)) * n / d; if (shown[id] === file + s) return; shown[id] = file + s; img[id].src = `icons/${file}.svg`; img[id].style.width = img[id].style.height = s + 'px'; };
   function size() {
     u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; root.style.setProperty('--u', u); root.style.setProperty('--label', Math.max(1, Math.round(12 * u * d / 10)) * 10 / d + 'px');
@@ -53,7 +54,7 @@ function makeTouch(game) {
   }
 
   // fingers: what each one does, until it is lifted
-  const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0;
+  const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0, pull = 0;
   const LOOKS = new Set(['look', 'fire', 'aim', 'aim-and-fire']);      // dragging on these turns the view too
   const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF', mode: 'KeyZ' };
   function stick(e) {
@@ -87,11 +88,11 @@ function makeTouch(game) {
 
   const me = {
     f: 0, s: 0, side: 0, get run() { return run && me.f > 0.2; }, size,
-    reset(on) { for (const q of fingers.values()) if (el[q.what]) el[q.what].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = 0; aim = run = shoot = both = false; knob.style.transform = ''; root.hidden = !on; },
-    // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot
+    reset(on) { for (const q of fingers.values()) if (el[q.what]) el[q.what].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = pull = 0; aim = run = shoot = both = false; knob.style.transform = ''; root.hidden = !on; },
+    // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot, holding it keeps shooting: on auto like the fire button, on semi with one trigger pull after another
     frame(dt) {
-      want = Math.max(0, want - dt); glue = both ? THUMB.glue : Math.max(0, glue - dt); const raise = both || want > 0 || glue > 0, ready = raise && gun.aim > 0.97;
-      if (want > 0 && ready) { game.mouse.pressed = true; want = 0; glue = THUMB.glue; }
+      want = Math.max(0, want - dt); pull = Math.max(0, pull - dt); glue = both ? THUMB.glue : Math.max(0, glue - dt); const raise = both || want > 0 || glue > 0, ready = raise && gun.aim > 0.97;
+      if (ready && (want > 0 || (both && !pull && !(gun.auto && GUN.auto)))) { game.mouse.pressed = true; want = 0; glue = THUMB.glue; pull = nextPull(); }
       game.mouse.fire = shoot || (both && ready); game.mouse.aim = aim || raise;
     },
     // what the buttons show. v: { dead, atNight, prompt: as for the display in js/hud.js or null, scope: SR-25 in hand }
