@@ -35,6 +35,7 @@ function makeTouch(game) {
 #touch-menu{position:absolute;transform:translateX(-50%);display:flex;gap:4px}#touch .pad.box{position:static;border-radius:0;height:calc(44px*var(--u));min-width:calc(44px*var(--u))}
 #weapon-switch{font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;white-space:nowrap}#touch #weapon-switch{padding:0 calc(12px*var(--u))}
 #touch #act.hold{background:linear-gradient(0deg,#fff6 var(--held,0%),#0000 0) border-box no-repeat,#0003}
+#touch #act.take{border-color:#4cd07d;background:#4cd07d30}#touch #act.take.down{background:#4cd07d70}#touch #act.take img{filter:none}
 #hold-text{position:absolute;left:0;right:0;bottom:calc(100% + 6px*var(--u));text-align:center;pointer-events:none;font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:0 1px 2px #000c}
 #touch .fixed img{opacity:.35}#touch .fixed.down{background:#0003}#touch [hidden]{display:none!important}#turn{display:none}
 .touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
@@ -128,7 +129,7 @@ function makeTouch(game) {
   for (const t of ['touchstart', 'touchmove', 'contextmenu']) root.addEventListener(t, e => e.preventDefault(), { passive: false });      // no scrolling, zooming or long-press menu
 
   let closed = null; const editor = makeTouchEditor({ root, el: { ...el, 'touch-menu': bar }, spot, fit, unit: () => u, get: () => own, set(o) { own = o; size(); }, close() { if (closed) closed(); },
-    show() { for (const p of PADS) { el[p.id].hidden = false; el[p.id].classList.remove('on', 'down', 'hold'); if (p.icon) icon(p.id, p.icon, p.of); } img.lean.style.transform = ''; bar.hidden = false; holdText.hidden = true; mode.classList.remove('fixed'); knob.style.transform = ''; name.textContent = GUN.name; } });
+    show() { for (const p of PADS) { el[p.id].hidden = false; el[p.id].classList.remove('on', 'down', 'hold', 'take'); if (p.icon) icon(p.id, p.icon, p.of); } img.lean.style.transform = ''; bar.hidden = false; holdText.hidden = true; mode.classList.remove('fixed'); knob.style.transform = ''; name.textContent = GUN.name; } });
   const me = {
     edit(after) { me.reset(false); closed = after; editor.start(); }, editing: () => editor.on,
     f: 0, s: 0, side: 0, get run() { return run && me.f > 0.2; }, size,
@@ -147,9 +148,9 @@ function makeTouch(game) {
       icon('fire', no ? 'cancel-solid' : 'bullet-solid', 24); icon('aim', no ? 'cancel-solid' : aim ? 'reticle-solid' : 'reticle', 24); for (const k of ['fire', 'aim']) { const t = no ? 'cancel the shot' : k; if (el[k].getAttribute('aria-label') !== t) el[k].setAttribute('aria-label', t); } icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24);
       if (name.textContent !== GUN.name) name.textContent = GUN.name;
       const auto = gun.auto && GUN.auto; icon('mode', auto ? 'auto-solid' : 'semi-solid', 24); mode.classList.toggle('fixed', !GUN.auto); mode.setAttribute('aria-label', auto ? 'automatic' : GUN.auto ? 'semi' : 'semi only');      // the mode you are in; dimmed on guns that only have semi
-      // doors, breaking in and documents: only an icon, of what a tap does. Breaking in fills the button from bottom to top
+      // doors, breaking in and documents: only an icon, of what a tap does. The documents are the goal, so that button is lit up in green. Breaking in fills the button from bottom to top
       const p = v.prompt; act.hidden = v.dead || !p;
-      if (p) { const hold = p[2] != null, what = /documents/.test(p[1]) ? 'document' : hold ? 'break-in' : /^Close/.test(p[1]) ? 'door-close' : 'door-open'; icon('act', what + '-solid', 24); act.classList.toggle('hold', hold); holdText.hidden = !hold; act.style.setProperty('--held', (p[2] || 0) * 100 + '%'); if (act.dataset.t !== p[1]) act.setAttribute('aria-label', act.dataset.t = p[1]); }
+      if (p) { const hold = p[2] != null, what = /documents/.test(p[1]) ? 'hand' : hold ? 'break-in' : /^Close/.test(p[1]) ? 'door-close' : 'door-open'; icon('act', what + '-solid', 24); act.classList.toggle('hold', hold); act.classList.toggle('take', what === 'hand'); holdText.hidden = !hold; act.style.setProperty('--held', (p[2] || 0) * 100 + '%'); if (act.dataset.t !== p[1]) act.setAttribute('aria-label', act.dataset.t = p[1]); }
     },
   };
   size(); return me;
