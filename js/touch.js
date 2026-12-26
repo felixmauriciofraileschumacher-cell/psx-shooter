@@ -11,7 +11,7 @@ const PADS = [
   { id: 'ads-switch', right: 24, top: 56, size: 48, icon: 'laser', on: 'laser-solid', of: 24 },
   { id: 'night', right: 84, top: 56, size: 48, icon: 'moon', on: 'moon-solid', of: 24 },      // not in the design: only at night, with the moon of the menu for now
   { id: 'aim-and-fire', right: 125, top: 216, size: 94, icon: 'aim-fire-solid', of: 48 },
-  { id: 'act', right: 140, top: 140, size: 64, icon: 'door-open-solid', of: 24 },      // only near a door or the documents, straight above aim-and-fire
+  { id: 'act', right: 204, top: 167, size: 64, icon: 'door-open-solid', of: 24 },      // only near a door or the documents, diagonally up and to the left of aim-and-fire, 12 pixels away from it
   { id: 'run', right: 24, top: 243, size: 48, icon: 'running-solid', of: 24 },
   { id: 'crouch', right: 96, top: 318, size: 48, icon: 'crouching-solid', of: 24 },
   { id: 'reload-inspect', right: 200, top: 318, size: 48, icon: 'reload-solid', of: 24 },
