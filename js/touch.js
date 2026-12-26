@@ -39,7 +39,7 @@ function makeTouch(game) {
 #touch .fixed img{opacity:.35}#touch .fixed.down{background:#0003}#touch [hidden]{display:none!important}#turn{display:none}
 .touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
 .touch #gunpic{right:auto!important;left:var(--gunx);transform:translateX(-50%);bottom:var(--guny)!important}.touch.bar-high #gunpic{top:var(--guny);bottom:auto!important}
-@media (orientation:portrait){.touch #turn{display:grid;place-content:center;position:fixed;inset:0;z-index:4;padding:24px;text-align:center;background:#121212;color:#d0d0d0;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace}}`;
+@media (orientation:portrait){.touch #turn svg{width:76px;height:76px}.touch #turn{display:grid;place-content:center;justify-items:center;gap:24px;position:fixed;inset:0;z-index:4;padding:24px;text-align:center;background:#121212;color:#d0d0d0;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace}}`;
   document.head.append(style); document.documentElement.classList.add('touch');
   const make = (id, cls, to = root) => { const e = document.createElement('div'); e.id = id; e.className = cls; to.append(e); return e; }, el = {}, img = {};
   for (const p of PADS) { const e = el[p.id] = make(p.id, 'pad'); e.setAttribute('role', 'button'); e.setAttribute('aria-label', p.id.replace(/-/g, ' ')); if (p.icon) { const i = img[p.id] = new Image(); i.alt = ''; i.draggable = false; e.append(i); } }
@@ -47,7 +47,8 @@ function makeTouch(game) {
   const holdText = document.createElement('span'); holdText.id = 'hold-text'; holdText.textContent = 'HOLD'; holdText.hidden = true; el.act.append(holdText);
   const knob = document.createElement('div'); knob.id = 'knob'; el['walking-pad'].append(knob);
   const bar = make('touch-menu', ''), pause = el.pause = make('pause-menu', 'pad box', bar), name = el.swap = make('weapon-switch', 'pad box', bar), mode = el.mode = make('fire-mode', 'pad box', bar), act = el.act, turn = document.createElement('div');
-  img.pause = new Image(); img.pause.alt = ''; pause.append(img.pause); img.mode = new Image(); img.mode.alt = ''; mode.append(img.mode); turn.id = 'turn'; turn.textContent = 'Turn your phone sideways'; document.body.append(root, turn);
+  img.pause = new Image(); img.pause.alt = ''; pause.append(img.pause); img.mode = new Image(); img.mode.alt = ''; mode.append(img.mode); turn.id = 'turn'; turn.innerHTML = '<svg viewBox="0 0 19 19" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 1h8v1h-8zM1 2h1v1h-1zM8 2h1v1h-1zM11 2h3v1h-3zM1 3h1v1h-1zM8 3h1v1h-1zM14 3h1v1h-1zM1 4h1v1h-1zM8 4h1v1h-1zM15 4h1v1h-1zM1 5h1v1h-1zM8 5h1v1h-1zM13 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM1 6h1v1h-1zM8 6h1v1h-1zM14 6h3v1h-3zM1 7h1v1h-1zM8 7h1v1h-1zM15 7h1v1h-1zM1 8h1v1h-1zM1 9h1v1h-1zM5 9h13v1h-13zM1 10h1v1h-1zM5 10h13v1h-13zM1 11h1v1h-1zM5 11h13v1h-13zM1 12h1v1h-1zM5 12h11v1h-11zM17 12h1v1h-1zM1 13h1v1h-1zM5 13h13v1h-13zM1 14h1v1h-1zM5 14h13v1h-13zM1 15h3v1h-3zM5 15h13v1h-13zM5 16h13v1h-13z"/></svg>Turn your device sideways';      // icons/turn-device-solid.svg, written out here so it is there at once
+  document.body.append(root, turn);
 
   // icons: every pixel of the drawing covers a whole number of screen pixels, as close as possible to the size in the design
   let u = 1; const shown = {};
