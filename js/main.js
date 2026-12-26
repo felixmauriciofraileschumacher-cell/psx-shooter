@@ -148,7 +148,7 @@ else {
   if (TOUCH) {
     const send = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase() }));
     touch = makeTouch({ mouse, key: send, pause: () => setPlaying(false), swap: () => selectGun(otherGun()), lean: v => { lean = v; }, turn(x, y) { if (!playing || life.over) return; const k = lookSpeed() / stepOf() * THUMB.look * slider.value / 7; rest.x -= x * k; rest.y -= y * k; } });
-    const custom = $('controls').querySelector('button'); $('controls').hidden = false; custom.onclick = () => touch.edit(() => custom.focus({ preventScroll: true }));      // moving and resizing the buttons, js/touch-edit.js
+    const custom = $('controls').querySelector('button'); $('controls').hidden = false; custom.onclick = () => { const y = $('scroll').scrollTop; touch.edit(() => { placeMenu(true); $('scroll').scrollTop = y; custom.focus({ preventScroll: true }); }); };      // moving and resizing the buttons, js/touch-edit.js. The menu is really gone meanwhile, as in the game: only making it invisible left the iPad with an empty screen
     $('play').textContent = 'Play'; $('sens').parentElement.firstChild.textContent = 'Look sensitivity '; document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !life.over) setPlaying(false); });
   }
   document.addEventListener('pointerlockchange', () => { dragLook = false; const on = document.pointerLockElement === view; captured = captured || on; setPlaying(on); });

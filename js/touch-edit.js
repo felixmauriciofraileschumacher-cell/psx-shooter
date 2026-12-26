@@ -13,7 +13,7 @@ function loadTouchLayout() {      // whatever is saved, only what makes sense is
 // t: { root, el: the controls by name, spot: where they are now, get(), set(own): places them, unit(): screen pixels per design pixel, show(): makes all of them visible, close() }
 function makeTouchEditor(t) {
   const style = document.createElement('style'); style.textContent = `
-.customizing #menu{visibility:hidden}#touch.editing{background:#0008}#touch.editing .pad{border-color:#fff7}
+.customizing #menu{display:none}#touch.editing{background:#0008}#touch.editing .pad{border-color:#fff7}
 #touch.editing .chosen,#touch.editing .chosen .pad{border-color:#ffd60a;background:#ffd60a30;color:#ffd60a}#touch.editing #touch-menu.chosen{background:none}#touch.editing .chosen img{filter:brightness(0) invert(82%) sepia(65%) saturate(1400%) hue-rotate(359deg) brightness(1.05)}#touch.editing .chosen #knob{background:#ffd60a}
 #touch-edit{position:fixed;z-index:3;top:max(calc(8px*var(--u)),env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:calc(4px*var(--u));color:#fff;font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;white-space:nowrap;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:opacity .15s}
 #touch-edit.away{opacity:.25;pointer-events:none}#touch-edit div{display:flex;align-items:center;gap:4px}
