@@ -6,7 +6,7 @@ else {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.prepend(renderer.domElement); renderer.domElement.style.imageRendering = 'pixelated';
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.05, 120); camera.rotation.order = 'YXZ';
   const art = makeArt(scene), { mats, addBox } = art;
-  art.keepShadows(renderer); const glass = makeGlass(scene), blood = makeBlood(scene), bodies = makeBodies(scene, art, blood);
+  art.keepShadows(renderer); const unseen = makeUnseen(art.pieces, art.points); const glass = makeGlass(scene), blood = makeBlood(scene), bodies = makeBodies(scene, art, blood);
 
   // the documents: a folder with loose papers
   const docs = new THREE.Group(); docs.position.set(LEVEL.documents.x, LEVEL.documents.y, LEVEL.documents.z); docs.rotation.y = 0.25; scene.add(docs);
@@ -201,7 +201,7 @@ else {
     prompt = playing && !life.over && docsInReach() ? ['F', 'Take the documents'] : d && d.slide ? ['F', 'Break in (Hold)', Math.round((d.force || 0) * 100) / 100, d.place, true] : d ? ['F', `${d.open ? 'Close' : 'Open'} ${/gate/.test(d.name) ? 'gate' : 'door'}`, null, d.place] : null;
     if (touch) touch.show({ dead: !!life.over, atNight, prompt, lean, scope: arms.scoped && gun.which === 'rifle' });
     hud.draw({ side: touch ? touchSide : 0, hint: !touch && playing && atNight && !usedNight && !life.over && life.time < NIGHT_HINT.show + NIGHT_HINT.fade ? ['Tap', 'N', 'to toggle night vision', Math.min(1, Math.round((NIGHT_HINT.show + NIGHT_HINT.fade - life.time) / NIGHT_HINT.fade * 20) / 20)] : null, keys: !touch && showKeys && !life.over && (arms.scoped && gun.which === 'rifle' ? 'scope' : 'all'), health: `Health ${life.health}`, hurtBad: life.health <= 30, count: kills && foes.checked ? `[${kills} ${kills === 1 ? 'Kill' : 'Kills'}]` : '', mode: touch ? '' : GUN.name === 'SR-25' ? GUN.name : `${GUN.name}  ${gun.auto && GUN.auto ? 'AUTO' : 'SEMI'}`, warn: !touch && semiT && GUN.name === 'SR-25' && !life.over ? { text: 'SEMI ONLY', up: gunpic.hidden ? 0 : picTop() } : null, ammo: ammoText(), look: arms.magSpot && !life.over ? [...magRoundsText(), ...arms.magSpot.map(q => Math.round(q * 500) / 500)] : null, prompt: touch ? null : prompt, way, sight: arms.sight, ring: xpsRing && GEAR.sight === 'xps' && !arms.scoped ? XPS_RING * 0.24 / EYE.distance : 0, night: night.shown, green: sightGreen, tv: resolution === 'retro', dot: life.over || !cross.checked ? 0 : Math.round(10 * (1 - gun.aim)) / 10, from: fromAngle, hurt: Math.round(hurtT * 20) / 20 });
-    camera.updateMatrixWorld(); arms.aimTorch(camera); arms.drawLens(renderer, camera); goggles.draw(() => { renderer.render(scene, camera); arms.draw(renderer, camera.aspect, camera); }); crt.draw(hud, red, life.over === 'lost');
+    camera.updateMatrixWorld(); arms.aimTorch(camera); unseen.before(camera, targets, arms.scoped && gun.which === 'rifle' && gun.aim > 0); arms.drawLens(renderer, camera); goggles.draw(() => { renderer.render(scene, camera); arms.draw(renderer, camera.aspect, camera); }); unseen.after(); crt.draw(hud, red, life.over === 'lost');
   }
   // --- the picture of the gun you just switched to. show: seconds it stays. semi: seconds the red SEMI ONLY stays after pressing Z with the SR-25. The rifles' pictures are those of the menu, all at the same scale; the pistol is drawn larger or it would be tiny ---
   const PICTURE = { show: 2, semi: 1.5, rifle: 0.01, pistol: 0.018 }, gunpic = $('gunpic'), pictures = { 'Glock 17': gunpic.firstElementChild }; let pictured = null, pictureT = 0, semiT = 0;      // rifle, pistol: size in letter heights
@@ -238,5 +238,5 @@ else {
   addEventListener('resize', size); choice('resolution', 'resolution', 'viewport', RESOLUTIONS, v => { resolution = v; size(); }); renderer.compile(scene, camera); arms.prepare(renderer); goggles.prepare(); crt.prepare(); requestAnimationFrame(loop);
   arms.setLight(art.lightAt); exposure.measure = art.lightAt;
   for (let k = 0; k < 240; k++) arms.update(STEP);      // the rifle is already in place behind the menu
-  window.game = { touch, goggles, tick, draw, STEP, arms, bodies, blood, glass, hawk, art, camera, scene, renderer, soldier, hud };   // used for testing
+  window.game = { touch, goggles, tick, draw, STEP, arms, bodies, blood, glass, hawk, art, camera, scene, renderer, soldier, hud, unseen };   // used for testing
 }

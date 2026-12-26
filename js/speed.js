@@ -13,6 +13,10 @@ if (window.THREE) {
   swap('lights_fragment_begin', '( directLight.visible && receiveShadow ) ? getPointShadow(', 'receiveShadow ? getPointShadow(');
   swap('lights_fragment_begin', 'vPointShadowCoord[ i ]', 'pointShadowMatrix[ i ] * vec4( vShadowSpot + vShadowTurn * pointLightShadow.shadowNormalBias, 1.0 )');
   swap('lights_fragment_begin', 'RE_Direct( directLight, geometry, material, reflectedLight );', 'RE_Direct( directLight, geometry, material, reflectedLight ); }');
+  if (LIGHT) {      // first a quick look whether the lamp is on (js/unseen.js switches off the ones you can't see) and close enough, then the real work
+    swap('lights_fragment_begin', 'pointLight = pointLights[ i ];', 'pointLight = pointLights[ i ]; lampWay = pointLight.position - geometry.position;\n if ( pointLight.color != vec3( 0.0 ) && dot( lampWay, lampWay ) < pointLight.distance * pointLight.distance ) {');
+    swap('lights_fragment_begin', 'RE_Direct( directLight, geometry, material, reflectedLight ); }', 'RE_Direct( directLight, geometry, material, reflectedLight ); } }'); swap('lights_fragment_begin', 'PointLight pointLight;', 'PointLight pointLight; vec3 lampWay;');
+  }
   if (LIGHT) {      // softer edges of shadows from 4 samples instead of 16 (sun) and 9 (lamps)
     part('shadowmap_pars_fragment', 'shadow = (\n\t\t\t\ttexture2DCompare( shadowMap, uv, shadowCoord.z ) +', '#elif defined( SHADOWMAP_TYPE_VSM )\n\t\t\tshadow', 'shadow = mix( mix( texture2DCompare( shadowMap, uv, shadowCoord.z ), texture2DCompare( shadowMap, uv + vec2( dx, 0.0 ), shadowCoord.z ), f.x ), mix( texture2DCompare( shadowMap, uv + vec2( 0.0, dy ), shadowCoord.z ), texture2DCompare( shadowMap, uv + texelSize, shadowCoord.z ), f.x ), f.y );\n\t\t');
     part('shadowmap_pars_fragment', 'return (\n\t\t\t\ttexture2DCompare( shadowMap, cubeToUV( bd3D + offset.xyy', '#else\n\t\t\treturn texture2DCompare( shadowMap, cubeToUV( bd3D, texelSize.y ), dp );', 'return ( texture2DCompare( shadowMap, cubeToUV( bd3D + offset.xyy, texelSize.y ), dp ) + texture2DCompare( shadowMap, cubeToUV( bd3D + offset.yxy, texelSize.y ), dp ) + texture2DCompare( shadowMap, cubeToUV( bd3D + offset.yyx, texelSize.y ), dp ) + texture2DCompare( shadowMap, cubeToUV( bd3D + offset.xxx, texelSize.y ), dp ) ) * 0.25;\n\t\t');
@@ -20,7 +24,7 @@ if (window.THREE) {
 }
 
 // --- shadows: things that throw a shadow are drawn for it without their pictures, so many of them fit in one drawing step. These stand-ins only exist while shadows are drawn ---
-const SHADOWS = { fixed: [], moving: [], material: null };
+const SHADOWS = { fixed: [], moving: [], hidden: [], material: null };      // hidden: doors that js/unseen.js leaves out of the picture. Their shadow may still be in view
 function shadowOnly(mesh, fixed = false) { mesh.visible = false; mesh.castShadow = true; mesh.receiveShadow = false; SHADOWS[fixed ? 'fixed' : 'moving'].push(mesh); return mesh; }
 const shadowMaterial = () => SHADOWS.material ??= new THREE.MeshBasicMaterial({ shadowSide: THREE.DoubleSide });
 // one shape out of several. parts: [{ geometry }]. Only what shadows need: corners, and the bones they hang on
@@ -47,6 +51,9 @@ function makeShadows(renderer, scene, sun) {
   const show = (list, on) => { for (const m of list) m.visible = on; };
   all.render = function (lights, s, cam) {
     if (s !== scene) return draw.call(all, lights, s, cam);
+    for (const o of SHADOWS.hidden) o.layers.mask = 1; shadows(lights, s, cam); for (const o of SHADOWS.hidden) o.layers.mask = 0;
+  };
+  function shadows(lights, s, cam) {
     const due = lights.includes(sun) && (sun.shadow.autoUpdate || sun.shadow.needsUpdate), rest = lights.filter(l => l !== sun && (l.shadow.autoUpdate || l.shadow.needsUpdate)); if (!due && !rest.length) return;
     if (rest.length) { show(SHADOWS.fixed, true); show(SHADOWS.moving, true); draw.call(all, rest, s, cam); show(SHADOWS.fixed, false); show(SHADOWS.moving, false); }
     if (!due) return;
@@ -54,7 +61,7 @@ function makeShadows(renderer, scene, sun) {
       const others = scene.children.filter(o => o.visible && !o.isLight); show(others, false); show(SHADOWS.fixed, true); const live = sun.shadow.map; kept?.dispose(); sun.shadow.map = null; draw.call(all, [sun], s, cam); kept = sun.shadow.map; sun.shadow.map = live; pic.value = kept.texture; show(SHADOWS.fixed, false); show(others, true); fresh = false; sun.shadow.needsUpdate = true;
     }
     copy.visible = true; show(SHADOWS.moving, true); draw.call(all, [sun], s, cam); copy.visible = false; show(SHADOWS.moving, false);
-  };
+  }
   if (size.x !== size.y) console.error('Speed: the sun shadow has to be square');
   return { again() { fresh = true; sun.shadow.needsUpdate = true; } };      // after the sun has moved
 }

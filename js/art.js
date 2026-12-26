@@ -46,6 +46,7 @@ function makeArt(scene) {
     const at = new Map(), half = new Map(), put = v => { if (!at.has(v)) { at.set(v, h.p.length / 3); add(v); } return at.get(v); }, order = new Map(), num = v => { if (!order.has(v)) order.set(v, order.size); return order.get(v); };      // neighbouring pieces share their corners
     while (tris.length) { const t = tris.pop(), L = [0, 1, 2].map(e => long(t[e], t[(e + 1) % 3])), e = L.indexOf(Math.max(...L)); if (L[e] <= PIECE) { h.i.push(...t.map(put)); continue; } const a = t[e], b = t[(e + 1) % 3], c = t[(e + 2) % 3], x = num(a), y = num(b), id = x < y ? x + '-' + y : y + '-' + x; if (!half.has(id)) half.set(id, a.map((v, q) => (v + b[q]) / 2)); const m = half.get(id); tris.push([a, m, c], [m, b, c]); }
   }
+  const solid = [];      // the solid parts of the level, for js/unseen.js
   function build() {
     // One mesh per texture and per area of 9 by 9 metres, upstairs and downstairs apart, so the game can skip everything a camera or lamp can't see. Areas with only a few triangles of a texture are put together: FEW triangles, first in areas of 27 metres, then everywhere
     const FEW = LIGHT ? 900 : 300, shadeP = [], shadeI = {}, OWN = /^(leaf|window|ember|holes)$/; let shadeN = 0;
@@ -57,7 +58,7 @@ function makeArt(scene) {
       for (const list of Object.values(areas)) {
         const g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(); g.setAttribute('position', P); g.setAttribute('normal', N); g.setAttribute('uv', U); g.setAttribute('color', K); g.setIndex(list);
         for (const q of list) box.expandByPoint(v.fromBufferAttribute(P, q)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 0.2;
-        const m = new THREE.Mesh(g, mat(name)); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); if (OWN.test(name) && name !== 'holes') scene.add(shadowOnly(new THREE.Mesh(g, mat(name)), true));
+        const m = new THREE.Mesh(g, mat(name)); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); if (!OWN.test(name)) solid.push(m); if (OWN.test(name) && name !== 'holes') scene.add(shadowOnly(new THREE.Mesh(g, mat(name)), true));
       }
     }
     const P = new THREE.Float32BufferAttribute(shadeP, 3), v = new THREE.Vector3();      // the shadows of all other textures together, one shape per area of 4.5 metres
@@ -347,5 +348,5 @@ function makeArt(scene) {
     if (shootRay([x, y, z], toSun, true).kind === 'miss') { add(T.sunPower, 0); sunny = true; }
     return { level, warm: level ? warm / level : 0, gun: T.gun, sun: sunny ? T.gunSun : null };
   }
-  return { mat, update, setTime, keepShadows(renderer) { shadows = makeShadows(renderer, scene, sun); }, mats, addBox, sun, lamps, tex, lightAt };
+  return { mat, update, setTime, keepShadows(renderer) { shadows = makeShadows(renderer, scene, sun); }, mats, addBox, sun, lamps, tex, lightAt, pieces: solid, points };
 }
