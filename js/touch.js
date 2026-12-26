@@ -6,6 +6,7 @@ const THUMB = { look: 0.3, glue: 0.5, wait: 1.2, cancel: 0.15, pull: [0.27, 1.9,
 // left or right: distance to that side, top: in the frame of 390 high, size, icon and its size, all in pixels of the design. The names are those of the layers
 const PADS = [
   { id: 'walking-pad', left: 54, top: 212, size: 124 },
+  { id: 'run-lock', left: 92, top: 100, size: 48, icon: 'running-solid', of: 24 },      // 64 pixels above the walking pad: only while you drag forward past the edge of the pad, and while running is locked
   { id: 'fire', left: 24, top: 140, size: 64, icon: 'bullet-solid', of: 24 },
   { id: 'aim', right: 24, top: 120, size: 64, icon: 'reticle', on: 'reticle-solid', of: 24 },
   { id: 'ads-switch', right: 24, top: 56, size: 48, icon: 'laser', on: 'laser-solid', of: 24 },
@@ -61,23 +62,29 @@ function makeTouch(game) {
   }
 
   // fingers: what each one does, until it is lifted
-  const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0, pull = 0, held = 0;
+  const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0, pull = 0, held = 0, locked = false, reach = false;      // locked: you keep running without a thumb on the pad. reach: the thumb is past the front edge of the pad
   const LOOKS = new Set(['look', 'fire', 'aim', 'aim-and-fire']);      // dragging on these turns the view too
   const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF', mode: 'KeyZ' };
   function stick(e) {
     const b = el['walking-pad'].getBoundingClientRect(), most = THUMB.push * u; let x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; const far = Math.hypot(x, y), k = far > most ? most / far : 1; x *= k; y *= k;
     knob.style.transform = `translate(${x}px,${y}px)`; const r = Math.min(1, far / most), g = r < THUMB.dead ? 0 : (r - THUMB.dead) / (1 - THUMB.dead) / Math.max(r, 1e-6) / most; me.s = x * g; me.f = -y * g;
+    // dragging forward past the edge shows the run button above the pad; reaching it locks running, coming back onto the pad ends that
+    const [pad, lock] = ['walking-pad', 'run-lock'].map(id => PADS.find(p => p.id === id)), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, up = (pad.top + pad.size / 2 - lock.top - lock.size / 2) * u;
+    reach = far > b.width / 2 && -dy > Math.abs(dx);
+    if (far < b.width / 2) { if (locked) locked = run = false; } else if (!locked && reach && (Math.hypot(dx, dy + up) < lock.size * u * 0.7 || (-dy > up && Math.abs(dx) < lock.size * u))) { locked = run = true; aim = false; }
+    if (locked) { me.f = 1; me.s = 0; }
   }
+  const stopRun = () => { locked = run = reach = false; if (![...fingers.values()].some(q => q.what === 'walking-pad')) { me.f = me.s = 0; knob.style.transform = ''; } };
   function down(e) {
     e.preventDefault(); if (e.button > 0 || fingers.has(e.pointerId)) return; const hit = e.target.closest('.pad'), what = !hit ? 'look' : Object.keys(el).find(k => el[k] === hit);
     if (what === 'walking-pad' && [...fingers.values()].some(q => q.what === what)) return;
     if ((what === 'fire' || what === 'aim') && canCancel()) { callOff(); fingers.set(e.pointerId, { what: 'cancel', pad: what }); hit.classList.add('down'); try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } return; }
     fingers.set(e.pointerId, { what, x: e.clientX, y: e.clientY }); try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } if (hit) hit.classList.add('down');
-    if (what === 'walking-pad') stick(e);
+    if (what === 'walking-pad') { if (locked) stopRun(); stick(e); }
     if (what === 'fire') { shoot = true; game.mouse.pressed = true; }
-    if (what === 'aim') { aim = !aim; if (aim) run = false; }
-    if (what === 'aim-and-fire') { both = true; const s = fingers.get(e.pointerId).sniper = sniper(); want = s ? want : THUMB.wait; run = false; }
-    if (what === 'run') { run = !run; if (run) aim = false; }
+    if (what === 'aim') { aim = !aim; if (aim && !locked) run = false; }
+    if (what === 'aim-and-fire') { both = true; const s = fingers.get(e.pointerId).sniper = sniper(); want = s ? want : THUMB.wait; if (!locked) run = false; }      // while running is locked, aiming only slows you down to a walk
+    if (what === 'run-lock' || (what === 'run' && locked)) stopRun(); else if (what === 'run') { run = !run; if (run) aim = false; }
     if (KEY[what]) game.key('keydown', KEY[what]);
   }
   function move(e) {
@@ -87,7 +94,7 @@ function makeTouch(game) {
   }
   function up(e) {
     const q = fingers.get(e.pointerId); if (!q) return; const off = q.over && canCancel(); fingers.delete(e.pointerId); for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down');
-    if (q.what === 'walking-pad') { me.f = me.s = 0; run = false; knob.style.transform = ''; }
+    if (q.what === 'walking-pad') { reach = false; if (locked && e.type === 'pointerup') knob.style.transform = `translate(0,${-THUMB.push * u}px)`; else stopRun(); }
     if (q.what === 'fire') shoot = false; if (q.what === 'aim-and-fire') { both = false; if (off) want = glue = 0; else if (q.sniper && sniper() && e.type === 'pointerup') want = THUMB.wait; }      // not when the phone itself ends the touch, such as for a call
     if (KEY[q.what]) game.key('keyup', KEY[q.what]);
     if (e.type === 'pointerup' && q.what === 'pause') game.pause(); if (e.type === 'pointerup' && q.what === 'swap') game.swap();
@@ -97,7 +104,7 @@ function makeTouch(game) {
 
   const me = {
     f: 0, s: 0, side: 0, get run() { return run && me.f > 0.2; }, size,
-    reset(on) { for (const q of fingers.values()) for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = pull = held = 0; aim = run = shoot = both = false; knob.style.transform = ''; root.hidden = !on; },
+    reset(on) { for (const q of fingers.values()) for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = pull = held = 0; aim = run = shoot = both = locked = reach = false; knob.style.transform = ''; root.hidden = !on; },
     // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot, holding it keeps shooting: on auto like the fire button, on semi with one trigger pull after another. With the SR-25 the shot comes when you let go, or as soon as the scope is up after a quick tap
     frame(dt) {
       held = holder() ? held + dt : 0; want = Math.max(0, want - dt); pull = Math.max(0, pull - dt); glue = both ? THUMB.glue : Math.max(0, glue - dt); const raise = both || want > 0 || glue > 0, ready = raise && gun.aim > 0.97;
@@ -106,8 +113,8 @@ function makeTouch(game) {
     },
     // what the buttons show. v: { dead, atNight, prompt: as for the display in js/hud.js or null, scope: SR-25 in hand }
     show(v) {
-      const set = (id, on) => el[id].classList.toggle('on', !!on), laser = gun.which === 'pistol' ? gun.small.laser : gun.laser; root.classList.toggle('dead', v.dead); for (const p of PADS) el[p.id].hidden = v.dead || (p.id === 'night' && !v.atNight); bar.hidden = v.dead;
-      const no = !v.dead && canCancel(); set('aim', aim && !no); set('run', run); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on);
+      const set = (id, on) => el[id].classList.toggle('on', !!on), laser = gun.which === 'pistol' ? gun.small.laser : gun.laser; root.classList.toggle('dead', v.dead); for (const p of PADS) el[p.id].hidden = v.dead || (p.id === 'night' && !v.atNight) || (p.id === 'run-lock' && !locked && !reach); bar.hidden = v.dead;
+      const no = !v.dead && canCancel(); set('aim', aim && !no); set('run', run); set('run-lock', locked); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on);
       icon('fire', no ? 'cancel-solid' : 'bullet-solid', 24); icon('aim', no ? 'cancel-solid' : aim ? 'reticle-solid' : 'reticle', 24); for (const k of ['fire', 'aim']) { const t = no ? 'cancel the shot' : k; if (el[k].getAttribute('aria-label') !== t) el[k].setAttribute('aria-label', t); } icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24);
       if (name.textContent !== GUN.name) name.textContent = GUN.name;
       const auto = gun.auto && GUN.auto; icon('mode', auto ? 'auto-solid' : 'semi-solid', 24); mode.classList.toggle('fixed', !GUN.auto); mode.setAttribute('aria-label', auto ? 'automatic' : GUN.auto ? 'semi' : 'semi only');      // the mode you are in; dimmed on guns that only have semi
