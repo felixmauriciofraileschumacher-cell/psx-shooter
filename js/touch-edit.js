@@ -1,7 +1,7 @@
 // The editor for the touch controls (Settings, Controls): tap a control, it turns yellow, drag it, and choose one of four sizes. js/touch.js places the controls, this file only changes `own`.
 // own: { name of a control: { x, y: pixels of the design it is moved by, s: which of TOUCH_SIZES } }, only for controls that were changed. Saved in localStorage under touchLayout
 const TOUCH_SIZES = [0.8, 1, 1.25, 1.5], TOUCH_SIZE_NAMES = ['Small', 'Normal', 'Large', 'Extra large'], TOUCH_NORMAL = 1;
-const TOUCH_NAMES = { 'walking-pad': 'D-pad', 'run-lock': 'Run lock', fire: 'Fire', aim: 'Aim', 'ads-switch': 'Laser', night: 'Night vision', 'aim-and-fire': 'Aim and shoot', act: 'Doors and documents', run: 'Run', crouch: 'Crouch', 'reload-inspect': 'Reload', 'touch-menu': 'Menu and weapon' };
+const TOUCH_NAMES = { 'walking-pad': 'D-pad', 'run-lock': 'Run lock', lean: 'Lean', fire: 'Fire', aim: 'Aim', 'ads-switch': 'Laser', night: 'Night vision', 'aim-and-fire': 'Aim and shoot', act: 'Doors and documents', run: 'Run', crouch: 'Crouch', 'reload-inspect': 'Reload', 'touch-menu': 'Menu and weapon' };
 const TOUCH_FIXED = new Set(['walking-pad']);      // can be moved, but always keeps its size
 function loadTouchLayout() {      // whatever is saved, only what makes sense is used
   const own = {}; try {
