@@ -23,18 +23,18 @@ const WIDE = new Set(['reload-solid', 'aim-fire-solid', 'scope-change', 'scope-c
 function makeTouch(game) {
   const root = document.createElement('div'); root.id = 'touch'; root.hidden = true;
   const style = document.createElement('style'); style.textContent = `
-#touch{position:fixed;inset:0;z-index:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;color:#fff;--l:max(0px,env(safe-area-inset-left) - 14px);--r:max(0px,env(safe-area-inset-right) - 14px)}
+#touch{position:fixed;inset:0;z-index:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;color:#fff}
 #touch .pad{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px solid #fff3;background:#0003;border-radius:999px}
 #touch .pad.on{background:#0006;border-color:#fffc}#touch .pad.down{background:#fff4}
 #touch img{display:block;pointer-events:none;filter:brightness(1.24)}#touch #walking-pad{border-color:#fff3;background:#0003}
 #knob{width:calc(48px*var(--u));height:calc(48px*var(--u));border-radius:999px;background:#d9d9d9;pointer-events:none}
-#touch-menu{position:absolute;left:50%;bottom:calc(24px*var(--u));transform:translateX(-50%);display:flex;gap:4px}#touch .pad.box{position:static;border-radius:0;height:calc(44px*var(--u));min-width:calc(44px*var(--u))}
+#touch-menu{position:absolute;transform:translateX(-50%);display:flex;gap:4px}#touch .pad.box{position:static;border-radius:0;height:calc(44px*var(--u));min-width:calc(44px*var(--u))}
 #weapon-switch{font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;white-space:nowrap}#touch #weapon-switch{padding:0 calc(12px*var(--u))}
 #touch #act.hold{background:linear-gradient(0deg,#fff6 var(--held,0%),#0000 0) border-box no-repeat,#0003}
 #hold-text{position:absolute;left:0;right:0;bottom:calc(100% + 6px*var(--u));text-align:center;pointer-events:none;font:var(--label)/1 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace;font-synthesis:none;-webkit-font-smoothing:antialiased;text-shadow:0 1px 2px #000c}
 #touch .fixed img{opacity:.35}#touch .fixed.down{background:#0003}#touch [hidden]{display:none!important}#turn{display:none}
 .touch #menu{touch-action:manipulation}.touch #scroll{padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right))}.touch #folds details:last-child{display:none}
-.touch #gunpic{right:auto!important;left:50%;transform:translateX(-50%);bottom:calc(78px*var(--u))!important}
+.touch #gunpic{right:auto!important;left:var(--gunx);transform:translateX(-50%);bottom:var(--guny)!important}.touch.bar-high #gunpic{top:var(--guny);bottom:auto!important}
 @media (orientation:portrait){.touch #turn{display:grid;place-content:center;position:fixed;inset:0;z-index:4;padding:24px;text-align:center;background:#121212;color:#d0d0d0;font:var(--text,20px)/1.4 'Shooter Pixel',ui-monospace,Menlo,Consolas,monospace}}`;
   document.head.append(style); document.documentElement.classList.add('touch');
   const make = (id, cls, to = root) => { const e = document.createElement('div'); e.id = id; e.className = cls; to.append(e); return e; }, el = {}, img = {};
@@ -53,12 +53,27 @@ function makeTouch(game) {
   const overCancel = e => ['fire', 'aim'].find(k => { const b = el[k].getBoundingClientRect(); return Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2) < b.width / 2; });
   const callOff = () => { const q = holder(); if (q) { q.sniper = false; q.what = 'look'; el['aim-and-fire'].classList.remove('down'); } both = false; want = glue = held = 0; };      // the thumb that held it can still look around
   const nextPull = () => { const [least, times, uneven] = THUMB.pull; return Math.max(least, 60 / GUN.rpm * times) * (1 + (Math.random() * 2 - 1) * uneven); };      // uneven, like a real finger
-  const icon = (id, file, of) => { const n = WIDE.has(file) ? 19 : 15, d = devicePixelRatio || 1, s = Math.max(1, Math.round(of * u * d / n)) * n / d; if (shown[id] === file + s) return; shown[id] = file + s; img[id].src = `icons/${file}.svg`; img[id].style.width = img[id].style.height = s + 'px'; };
+  let own = loadTouchLayout(); const grown = id => TOUCH_SIZES[(own[id] || { s: TOUCH_NORMAL }).s];      // what the player changed, see js/touch-edit.js
+  const icon = (id, file, of) => { of *= grown(id === 'pause' || id === 'mode' ? 'touch-menu' : id); const n = WIDE.has(file) ? 19 : 15, d = devicePixelRatio || 1, s = Math.max(1, Math.round(of * u * d / n)) * n / d; if (shown[id] === file + s) return; shown[id] = file + s; img[id].src = `icons/${file}.svg`; img[id].style.width = img[id].style.height = s + 'px'; };
   function size() {
-    u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; document.documentElement.style.setProperty('--u', u); root.style.setProperty('--label', Math.max(1, Math.round(12 * u * d / 10)) * 10 / d + 'px');
-    for (const p of PADS) { const c = el[p.id].style; c.width = c.height = p.size * u + 'px'; c.bottom = (390 - p.top - p.size) * u + 'px'; if (p.left !== undefined) c.left = `calc(${p.left * u}px + var(--l))`; else c.right = `calc(${p.right * u}px + var(--r))`; if (p.icon) icon(p.id, p.icon, p.of); }
-    icon('pause', 'menu', 24); icon('mode', 'semi-solid', 24);
-    const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)'; document.body.append(probe); const c = getComputedStyle(probe); me.side = Math.max(parseFloat(c.paddingLeft) || 0, parseFloat(c.paddingRight) || 0); probe.remove();
+    u = Math.max(0.75, Math.min(1.3, innerHeight / 390)); const d = devicePixelRatio || 1; document.documentElement.style.setProperty('--u', u); const label = k => Math.max(1, Math.round(12 * u * k * d / 10)) * 10 / d + 'px'; document.documentElement.style.setProperty('--label', label(1));
+    const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)'; document.body.append(probe); const c = getComputedStyle(probe); const L = parseFloat(c.paddingLeft) || 0, R = parseFloat(c.paddingRight) || 0; me.side = Math.max(L, R); probe.remove();
+    // base: the middle of a control as in the design, then moved by what the player chose, and always completely on the screen
+    const W = innerWidth, H = innerHeight, bump = q => [(q ? q.x : 0) * u, (q ? q.y : 0) * u], [padX, padY] = bump(own['walking-pad']);
+    for (const p of PADS) {
+      const s = p.size * u * grown(p.id), [x, y] = bump(own[p.id]), along = p.id === 'run-lock', baseX = (p.left !== undefined ? (p.left + p.size / 2) * u + Math.max(0, L - 14) : W - (p.right + p.size / 2) * u - Math.max(0, R - 14)) + (along ? padX : 0), baseY = H - (390 - p.top - p.size / 2) * u + (along ? padY : 0);      // the run lock goes along with the walking pad
+      spot[p.id] = { baseX, baseY, w: s, h: s }; const [X, Y] = fit(p.id, baseX + x, baseY + y), q = el[p.id].style; Object.assign(spot[p.id], { x: X, y: Y });
+      q.width = q.height = s + 'px'; q.bottom = H - Y - s / 2 + 'px'; if (p.left !== undefined) q.left = X - s / 2 + 'px'; else q.right = W - X - s / 2 + 'px'; if (p.icon) icon(p.id, p.icon, p.of);
+    }
+    // the three buttons at the bottom move and grow together, and the picture of the gun you switch to stays next to them
+    const k = grown('touch-menu'), [x, y] = bump(own['touch-menu']); bar.style.setProperty('--u', u * k); bar.style.setProperty('--label', label(k)); icon('pause', 'menu', 24); icon('mode', 'semi-solid', 24);
+    const h = 44 * u * k, w = Math.max(bar.offsetWidth, 170 * u * k), baseY = H - 46 * u; spot['touch-menu'] = { baseX: W / 2, baseY, w, h }; const [X, Y] = fit('touch-menu', W / 2 + x, baseY + y), high = Y < H / 2, page = document.documentElement; Object.assign(spot['touch-menu'], { x: X, y: Y }); bar.style.left = X + 'px'; bar.style.bottom = H - Y - h / 2 + 'px';
+    page.style.setProperty('--gunx', Math.max(100 * u, Math.min(W - 100 * u, X)) + 'px'); page.style.setProperty('--guny', (high ? Y : H - Y) + h / 2 + 10 * u + 'px'); page.classList.toggle('bar-high', high);
+  }
+  const spot = {};      // where each control is on the screen: its middle x and y, w, h
+  function fit(id, x, y) {      // the closest place on the screen, and while editing not under the buttons of the editor
+    const { w, h } = spot[id], in1 = (v, half, all) => Math.max(half + 2, Math.min(all - half - 2, v)), X = in1(x, w / 2, innerWidth); let Y = in1(y, h / 2, innerHeight); const t = editor.top();
+    if (t && Math.abs(X - t.left - t.width / 2) < (w + t.width) / 2 && Y - h / 2 < t.bottom + 4) Y = in1(t.bottom + 4 + h / 2, h / 2, innerHeight); return [X, Y];
   }
 
   // fingers: what each one does, until it is lifted
@@ -69,14 +84,14 @@ function makeTouch(game) {
     const b = el['walking-pad'].getBoundingClientRect(), most = THUMB.push * u; let x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; const far = Math.hypot(x, y), k = far > most ? most / far : 1; x *= k; y *= k;
     knob.style.transform = `translate(${x}px,${y}px)`; const r = Math.min(1, far / most), g = r < THUMB.dead ? 0 : (r - THUMB.dead) / (1 - THUMB.dead) / Math.max(r, 1e-6) / most; me.s = x * g; me.f = -y * g;
     // dragging forward past the edge shows the run button above the pad; reaching it locks running, coming back onto the pad ends that
-    const [pad, lock] = ['walking-pad', 'run-lock'].map(id => PADS.find(p => p.id === id)), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, up = (pad.top + pad.size / 2 - lock.top - lock.size / 2) * u;
-    reach = far > b.width / 2 && -dy > Math.abs(dx);
-    if (far < b.width / 2) { if (locked) locked = run = false; } else if (!locked && reach && (Math.hypot(dx, dy + up) < lock.size * u * 0.7 || (-dy > up && Math.abs(dx) < lock.size * u))) { locked = run = true; aim = false; }
+    const lock = spot['run-lock'], dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, lx = lock.x - spot['walking-pad'].x, ly = lock.y - spot['walking-pad'].y, way = Math.hypot(lx, ly) || 1, along = (dx * lx + dy * ly) / way;      // along: how far towards that button, wherever the player put it
+    reach = far > b.width / 2 && (-dy > Math.abs(dx) || along > far * 0.7);
+    if (far < b.width / 2) { if (locked) locked = run = false; } else if (!locked && reach && (Math.hypot(dx - lx, dy - ly) < lock.w * 0.7 || (along > way && Math.abs(dx * ly - dy * lx) / way < lock.w))) { locked = run = true; aim = false; }
     if (locked) { me.f = 1; me.s = 0; }
   }
   const stopRun = () => { locked = run = reach = false; if (![...fingers.values()].some(q => q.what === 'walking-pad')) { me.f = me.s = 0; knob.style.transform = ''; } };
   function down(e) {
-    e.preventDefault(); if (e.button > 0 || fingers.has(e.pointerId)) return; const hit = e.target.closest('.pad'), what = !hit ? 'look' : Object.keys(el).find(k => el[k] === hit);
+    if (editor.on) return editor.down(e); e.preventDefault(); if (e.button > 0 || fingers.has(e.pointerId)) return; const hit = e.target.closest('.pad'), what = !hit ? 'look' : Object.keys(el).find(k => el[k] === hit);
     if (what === 'walking-pad' && [...fingers.values()].some(q => q.what === what)) return;
     if ((what === 'fire' || what === 'aim') && canCancel()) { callOff(); fingers.set(e.pointerId, { what: 'cancel', pad: what }); hit.classList.add('down'); try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } return; }
     fingers.set(e.pointerId, { what, x: e.clientX, y: e.clientY }); try { root.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } if (hit) hit.classList.add('down');
@@ -88,12 +103,12 @@ function makeTouch(game) {
     if (KEY[what]) game.key('keydown', KEY[what]);
   }
   function move(e) {
-    const q = fingers.get(e.pointerId); if (!q) return; e.preventDefault(); if (q.what === 'walking-pad') return stick(e);
+    if (editor.on) return editor.move(e); const q = fingers.get(e.pointerId); if (!q) return; e.preventDefault(); if (q.what === 'walking-pad') return stick(e);
     if (q.sniper) { const over = canCancel() ? overCancel(e) : undefined; if (over !== q.over) { if (q.over) el[q.over].classList.remove('down'); if (over) el[over].classList.add('down'); q.over = over; } }
     if (LOOKS.has(q.what)) game.turn(e.clientX - q.x, e.clientY - q.y); q.x = e.clientX; q.y = e.clientY;
   }
   function up(e) {
-    const q = fingers.get(e.pointerId); if (!q) return; const off = q.over && canCancel(); fingers.delete(e.pointerId); for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down');
+    if (editor.on) return editor.up(e); const q = fingers.get(e.pointerId); if (!q) return; const off = q.over && canCancel(); fingers.delete(e.pointerId); for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down');
     if (q.what === 'walking-pad') { reach = false; if (locked && e.type === 'pointerup') knob.style.transform = `translate(0,${-THUMB.push * u}px)`; else stopRun(); }
     if (q.what === 'fire') shoot = false; if (q.what === 'aim-and-fire') { both = false; if (off) want = glue = 0; else if (q.sniper && sniper() && e.type === 'pointerup') want = THUMB.wait; }      // not when the phone itself ends the touch, such as for a call
     if (KEY[q.what]) game.key('keyup', KEY[q.what]);
@@ -102,9 +117,12 @@ function makeTouch(game) {
   root.addEventListener('pointerdown', down); root.addEventListener('pointermove', move); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, up);
   for (const t of ['touchstart', 'touchmove', 'contextmenu']) root.addEventListener(t, e => e.preventDefault(), { passive: false });      // no scrolling, zooming or long-press menu
 
+  let closed = null; const editor = makeTouchEditor({ root, el: { ...el, 'touch-menu': bar }, spot, fit, unit: () => u, get: () => own, set(o) { own = o; size(); }, close() { if (closed) closed(); },
+    show() { for (const p of PADS) { el[p.id].hidden = false; el[p.id].classList.remove('on', 'down', 'hold'); if (p.icon) icon(p.id, p.icon, p.of); } bar.hidden = false; holdText.hidden = true; mode.classList.remove('fixed'); knob.style.transform = ''; name.textContent = GUN.name; } });
   const me = {
+    edit(after) { me.reset(false); closed = after; editor.start(); }, editing: () => editor.on,
     f: 0, s: 0, side: 0, get run() { return run && me.f > 0.2; }, size,
-    reset(on) { for (const q of fingers.values()) for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = pull = held = 0; aim = run = shoot = both = locked = reach = false; knob.style.transform = ''; root.hidden = !on; },
+    reset(on) { if (editor.on) { if (!on) return; editor.stop(); } for (const q of fingers.values()) for (const k of [q.what, q.pad, q.over]) if (el[k]) el[k].classList.remove('down'); fingers.clear(); me.f = me.s = want = glue = pull = held = 0; aim = run = shoot = both = locked = reach = false; knob.style.transform = ''; root.hidden = !on; },
     // each frame. Aim-and-shoot raises the gun and fires once it is fully up; a quick tap gives one aimed shot, holding it keeps shooting: on auto like the fire button, on semi with one trigger pull after another. With the SR-25 the shot comes when you let go, or as soon as the scope is up after a quick tap
     frame(dt) {
       held = holder() ? held + dt : 0; want = Math.max(0, want - dt); pull = Math.max(0, pull - dt); glue = both ? THUMB.glue : Math.max(0, glue - dt); const raise = both || want > 0 || glue > 0, ready = raise && gun.aim > 0.97;
@@ -113,6 +131,7 @@ function makeTouch(game) {
     },
     // what the buttons show. v: { dead, atNight, prompt: as for the display in js/hud.js or null, scope: SR-25 in hand }
     show(v) {
+      if (editor.on) return;
       const set = (id, on) => el[id].classList.toggle('on', !!on), laser = gun.which === 'pistol' ? gun.small.laser : gun.laser; root.classList.toggle('dead', v.dead); for (const p of PADS) el[p.id].hidden = v.dead || (p.id === 'night' && !v.atNight) || (p.id === 'run-lock' && !locked && !reach); bar.hidden = v.dead;
       const no = !v.dead && canCancel(); set('aim', aim && !no); set('run', run); set('run-lock', locked); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on);
       icon('fire', no ? 'cancel-solid' : 'bullet-solid', 24); icon('aim', no ? 'cancel-solid' : aim ? 'reticle-solid' : 'reticle', 24); for (const k of ['fire', 'aim']) { const t = no ? 'cancel the shot' : k; if (el[k].getAttribute('aria-label') !== t) el[k].setAttribute('aria-label', t); } icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24);

@@ -78,7 +78,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'enemiesOff', 'keybinds']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });
@@ -148,6 +148,7 @@ else {
   if (TOUCH) {
     const send = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase() }));
     touch = makeTouch({ mouse, key: send, pause: () => setPlaying(false), swap: () => selectGun(otherGun()), turn(x, y) { if (!playing || life.over) return; const k = lookSpeed() / stepOf() * THUMB.look * slider.value / 7; rest.x -= x * k; rest.y -= y * k; } });
+    const custom = $('controls').querySelector('button'); $('controls').hidden = false; custom.onclick = () => touch.edit(() => custom.focus({ preventScroll: true }));      // moving and resizing the buttons, js/touch-edit.js
     $('play').textContent = 'Play'; $('sens').parentElement.firstChild.textContent = 'Look sensitivity '; document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !life.over) setPlaying(false); });
   }
   document.addEventListener('pointerlockchange', () => { dragLook = false; const on = document.pointerLockElement === view; captured = captured || on; setPlaying(on); });
