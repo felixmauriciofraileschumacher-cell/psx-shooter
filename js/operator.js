@@ -1,7 +1,8 @@
 // Your soldier as a whole person, for the model viewer now and a view from behind later. The game itself still uses soldier.js: only trunk and legs, with the feet set back so you see them when you look down.
 // Trunk, belt, legs and boots are the same shapes as there. New here: arms, gloves (from hand.js), head with helmet, headset, black balaclava and four-tube night vision goggles, which are always down and on.
+// cell: how fine the gloves are, in metres; those of the first-person view use 0.0042, which is four times as many triangles
 // arm: shoulder joint [to the side, above the hips, forward], upper and fore: metres. head: base of the skull above the hips. out and bend: how the arms are held while the skin is modelled, in radians
-const WHOLE = { arm: [0.183, 0.418, -0.004], upper: 0.285, fore: 0.255, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null,
+const WHOLE = { arm: [0.183, 0.418, -0.004], upper: 0.285, fore: 0.255, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null, cell: 0.0082,
   relaxed: { fingers: [[-26, -16, -8], [-22, -14, -8], [-18, -12, -8], [-14, -10, -6]], thumb: [-12, -14, -8] } };
 // The skeleton goes on where the one in soldier.js ends: 14 head, then for each arm: half shoulder, upper arm, half elbow, forearm. k: 0 = right, 1 = left
 const WHOLE_HEAD = 14, WHOLE_ARM = k => 15 + k * 4;
@@ -30,7 +31,7 @@ function makeWholeSoldier(scene, material) {
 
   // --- gloves: the left hand of the rifle, opened, and its mirror image ---
   const frame = (d, n) => { const D = d.clone().normalize(), N = n.clone(); N.addScaledVector(D, -N.dot(D)).normalize(); return new THREE.Matrix4().makeBasis(D, N, D.clone().cross(N)); }, own = frame(V(0.724, -0.152, -0.673), V(0.154, 0.987, -0.057)).transpose();      // where the fingers and the palm of that hand point
-  const skin = WHOLE.glove ??= handSkin([0, 0, 0], () => 1, HAND);
+  const skin = WHOLE.glove ??= handSkin([0, 0, 0], () => 1, { ...HAND, cell: WHOLE.cell });
   for (const a of arms) {
     const side = new THREE.Group(), g = new THREE.Group(), left = arms[1], rig = handRig(skin, material, [0, 0, 0]); if (a.s > 0) side.scale.x = -1;
     g.quaternion.setFromRotationMatrix(frame(left.dirs[1], V(1, 0.1, 0)).multiply(own)); g.position.set(...HAND.wrist).applyQuaternion(g.quaternion).negate(); g.add(...rig.meshes, ...rig.bones); rig.pose(WHOLE.relaxed); side.add(g); a.hand.add(side); a.glove = side; triangles += skin.triangles;
@@ -50,7 +51,8 @@ function makeWholeSoldier(scene, material) {
   }
   let rifle = null;
   // puts a rifle from makeRifle in their hands. Its own two hands stay on it, without their forearms
-  function give(r, group, material2) { rifle = { r, group }; chest.add(group); for (const h of [r.left, r.right]) h.children.forEach(c => { if (c.isMesh && !c.isSkinnedMesh) c.visible = false; }); }
+  function give(r, group, material2) { rifle = { r, group }; chest.add(group); for (const h of [r.left, r.right]) h.children.forEach(c => { if (c.isMesh && !c.isSkinnedMesh) c.visible = false; }); lighter(r.left, r.grip.toArray ? r.grip.toArray() : r.grip, HAND); lighter(r.right, [0, 0, 0], RIFLE_RIGHT); }
+  function lighter(hand, offset, H) { const skin = handSkin(offset, () => 1, { ...H, cell: WHOLE.cell }); hand.children.forEach(c => { if (c.isSkinnedMesh) c.geometry = c.material.name === 'glove' ? skin.cloth : skin.pads; }); }
   const POSES = {
     Standing() { hips.position.set(0, H - 0.012, 0); for (const l of legs) leg(l, l.s * 0.125, 0, l.s > 0 ? 0.03 : -0.03, -l.s * 0.16); hips.rotation.set(0, 0, 0); chest.rotation.set(-0.02, 0, 0, 'YXZ'); head.rotation.set(0, 0, 0); for (const a of arms) arm(a, V(a.s * 0.3, -0.085, -0.05), V(a.s * 0.5, 0, 1)); },
     'Rifle ready'() { hips.position.set(0, H - 0.045, 0); hips.rotation.set(-0.03, -0.3, 0, 'YXZ'); for (const l of legs) leg(l, l.s * 0.14, 0, l.s > 0 ? 0.17 : -0.13, -l.s * 0.18 - 0.15); chest.rotation.set(-0.08, -0.22, 0, 'YXZ'); head.rotation.set(0.05, 0.45, 0, 'YXZ'); hold([0.14, 0.4, -0.13], [-0.4, 0.75, 0]); },
@@ -80,7 +82,7 @@ function shapeWhole() {
       const b = WHOLE_ARM(k), { S, E, W, fore } = armRest(s), path = route([V(s * 0.07, S.y + 0.006, S.z), S, E, W, W.clone().addScaledVector(fore, 0.03)], 0.06, Z), s1 = path.near(S), s2 = path.near(E), end = path.length - 0.03, w = q => chain(q, [[s1, 0.085, [CHEST, b, b + 1]], [s2, 0.06, [b + 1, b + 2, b + 3]]]), fold = creases(0.0062, 80, [s1 + 0.03, s2, end - 0.05], 0.075);
       tool.T = new THREE.Matrix4();
       along(cloth, path, [[0, 0.05, 0.05, 0.8], [s1 - 0.045, 0.07, 0.068, 1], [s1 + 0.01, 0.0735, 0.071, 1.05], [s1 + 0.08, 0.067, 0.066, 1], [s2 - 0.09, 0.059, 0.058, 0.95], [s2, 0.057, 0.057, 0.95], [s2 + 0.08, 0.053, 0.05, 1], [end - 0.075, 0.044, 0.039, 0.97], [end - 0.045, 0.04, 0.034, 0.85]], 14, { sub: 3, push: fold, w, cap0: true, off: s * 0.2 });
-      along(scarf, path, [[end - 0.058, 0.034, 0.028, 0.7], [end - 0.054, 0.0415, 0.0355, 1.1], [end - 0.03, 0.04, 0.0335, 1.05], [end - 0.004, 0.0345, 0.0265, 1], [end + 0.008, 0.032, 0.0235, 0.9]], 14, { sub: 1, w, push: (a, q) => 0.0012 * Math.sin(q * 330) });      // cuff of the glove
+      along(scarf, path, [[end - 0.058, 0.034, 0.028, 0.7], [end - 0.054, 0.0415, 0.0355, 1.1], [end - 0.03, 0.04, 0.0335, 1.05], [end - 0.004, 0.0345, 0.0265, 1], [end + 0.008, 0.032, 0.0245, 0.9], [end + 0.024, 0.028, 0.021, 0.7]], 14, { sub: 1, w, cap1: 0.6, push: (a, q) => 0.0012 * Math.sin(q * 330) });      // cuff of the glove
       along(black, path, [[end - 0.03, 0.036, 0.029, 0.9], [end - 0.028, 0.0412, 0.0347, 1.2], [end - 0.012, 0.0385, 0.031, 1.2], [end - 0.01, 0.033, 0.026, 0.9]], 14, { sub: 1, w });      // its strap
       const side = (q, turn = 0) => { const f = path.at(q), up = f.d.clone().negate(), out = V(s, 0, 0).applyAxisAngle(up, turn); out.addScaledVector(up, -out.dot(up)).normalize(); tool.T = new THREE.Matrix4().makeBasis(up.clone().cross(out), up, out).setPosition(f.p); tool.W = () => w(q); };
       side(s1 + 0.095); pouch(cloth, 0, 0, 0.066, 0.045, 0.056, 0.007, 0, { shade: 0.88, puff: 0.005 }); pouch(cloth, 0, 0.05, 0.068, 0.047, 0.014, 0.008, 0, { shade: 1.02 }); slab(gear, 0, -0.006, 0.0785, 0.03, 0.026, 0.0022, 0, 1.12); slab(k ? black : scarf, 0, -0.006, 0.081, 0.024, 0.014, 0.0018, 0, 1.2);      // pocket with a patch on the upper arm
@@ -132,29 +134,28 @@ function shapeWhole() {
     rod('gunDark', V(-0.0162, 0.2295, 0.149), X, [[0, 0.0048, 0.0048, 1.3], [0.0324, 0.0048, 0.0048, 1.3]], 10, { cap0: true, cap1: true }); pouch(black, 0, 0.216, 0.1515, 0.009, 0.0095, 0.0055, 0, { puff: 0, shade: 1.15 });      // two arms with their hinge
     pouch(black, 0, 0.1985, 0.1485, 0.0122, 0.0062, 0.0105, 0, { puff: 0.0008, shade: 1.4 }); slab('gunDark', 0, 0.199, 0.1597, 0.0062, 0.0026, 0.0012, 0, 1.9); pouch('gunDark', 0, 0.1893, 0.1485, 0.0142, 0.0024, 0.0118, 0, { puff: 0, shade: 1.7 });      // slide with its lever, shoe
     // bridge: a flat case, narrow in the middle and wide above both housings
-    const barZ = x => 0.146 - 0.27 * Math.max(0, Math.abs(x) - 0.03), barD = x => 0.0078 + 0.0047 * ease((Math.abs(x) - 0.014) / 0.014), bar = (y, h, more, w, shade) => net(black, 16, 24, (u, v) => { const x = (v * 2 - 1) * w, a = u * TAU; return { p: V(x, y + pow(Math.sin(a), 0.3) * h, barZ(x) + pow(Math.cos(a), 0.3) * (barD(x) + more)), uv: [u * 0.05, x], s: shade * (0.92 + 0.16 * Math.max(0, Math.sin(a))) }; }, { cap0: 1.1, cap1: 1.1 });
+    const barZ = x => 0.146 - 0.27 * Math.max(0, Math.abs(x) - 0.03), barD = x => 0.0078 + 0.0047 * ease((Math.abs(x) - 0.014) / 0.014), bar = (y, h, more, w, shade) => net(black, 12, 10, (u, v) => { const x = (v * 2 - 1) * w, a = u * TAU; return { p: V(x, y + pow(Math.sin(a), 0.3) * h, barZ(x) + pow(Math.cos(a), 0.3) * (barD(x) + more)), uv: [u * 0.05, x], s: shade * (0.92 + 0.16 * Math.max(0, Math.sin(a))) }; }, { cap0: 1.1, cap1: 1.1 });
     bar(0.1747, 0.0052, 0, 0.0695, 1.3); bar(0.1738, 0.001, 0.0009, 0.0702, 1.55);
-    pouch(black, 0, 0.177, 0.152, 0.0138, 0.0098, 0.0108, 0, { puff: 0.0008, shade: 1.45 }); rod('gunDark', V(0, 0.1765, 0.1625), Z, [[0, 0.0088, 0.0088, 1.2], [0.0024, 0.0088, 0.0088, 1.5], [0.0026, 0.0076, 0.0076, 0.9], [0.0036, 0.0072, 0.0072, 1.9]], 16, { cap1: 1.9 });      // block in the middle with its round cover
+    pouch(black, 0, 0.177, 0.152, 0.0138, 0.0098, 0.0108, 0, { puff: 0.0008, shade: 1.45 }); rod('gunDark', V(0, 0.1765, 0.1625), Z, [[0, 0.0088, 0.0088, 1.2], [0.0024, 0.0088, 0.0088, 1.5], [0.0026, 0.0076, 0.0076, 0.9], [0.0036, 0.0072, 0.0072, 1.9]], 12, { cap1: 1.9 });      // block in the middle with its round cover
     for (const { s, side, dir, mid, tubes } of PODS) {
       const turn = s * PNVG.turn, spot = (x, z = 0) => V(s * x, 0.18, barZ(x) + z);
       for (let i = 0; i < 4; i++) { const p = spot(0.036 + i * 0.0062, -0.001); slab('gunDark', p.x, 0.18, p.z, 0.0011, 0.0007, 0.0062, s * 0.55, 1.9); }      // ribs
       for (const [x, z] of [[0.03, 0.0095], [0.0655, 0.0088], [0.0655, -0.009], [0.03, -0.009]]) rod('gunSteel', spot(x, z).setY(0.1794), Y, [[0, 0.0018, 0.0018, 0.5], [0.0013, 0.0017, 0.0017, 0.7]], 6, { cap1: 0.45 });      // screws
       { const p = spot(0.0628); pouch(black, p.x, 0.1865, p.z, 0.0021, 0.0075, 0.0068, turn, { puff: 0, shade: 1.45 }); rod('gunDark', p.clone().setY(0.1885).addScaledVector(side, -0.0026), side, [[0, 0.0021, 0.0021, 0.5], [0.0052, 0.0021, 0.0021, 0.5]], 8, { cap0: 0.5, cap1: 0.5 }); }      // eyelet for the safety cord
-      rod(black, spot(0.0685).setY(0.1743), side, [[0, 0.0066, 0.0066, 1.2], [0.0032, 0.0066, 0.0066, 1.5], [0.0034, 0.0054, 0.0054, 1.1], [0.0125, 0.0054, 0.0054, 1.55], [0.0132, 0.0045, 0.0045, 1.6]], 12, { cap1: 0.8, cut: (i, j) => j > 1 && j < 4 && i % 2 ? 0.0009 : 0 });      // knob at the end
+      rod(black, spot(0.0685).setY(0.1743), side, [[0, 0.0066, 0.0066, 1.2], [0.0032, 0.0066, 0.0066, 1.5], [0.0034, 0.0054, 0.0054, 1.1], [0.0125, 0.0054, 0.0054, 1.55], [0.0132, 0.0045, 0.0045, 1.6]], 8, { cap1: 0.8, cut: (i, j) => j > 1 && j < 4 && i % 2 ? 0.0009 : 0 });      // knob at the end
       { const p = mid.clone().addScaledVector(dir, 0.02); pouch(black, p.x, 0.1668, p.z, 0.0165, 0.0042, 0.0115, turn, { puff: 0, shade: 1.15 }); }      // foot between bridge and housing
       // the housing: one shell around both tubes. rows: [ahead, radius around each tube, half height between them, how far that part is set back]
-      const T = Math.tan(PNVG.turn), wide = 1 / Math.cos(PNVG.turn), hull = [[-0.0005, 0.0148, 0.0142, 0, 0.8], [0.0012, 0.0172, 0.0166, 0, 1.15], [0.0095, 0.0175, 0.0168, 0, 1.25], [0.011, 0.0189, 0.0182, 0, 1.45], [0.017, 0.0192, 0.018, 0, 1.3], [0.025, 0.0192, 0.0164, 0.0005, 1.3], [0.033, 0.0192, 0.0142, 0.003, 1.3], [0.039, 0.0192, 0.0122, 0.007, 1.35], [0.0425, 0.0191, 0.0108, 0.011, 1.45], [0.0435, 0.0184, 0.01, 0.0118, 1.5]];
-      net(black, 44, hull.length, (u, v, i, j) => {
+      const T = Math.tan(PNVG.turn), wide = 1 / Math.cos(PNVG.turn), hull = [[-0.0005, 0.0148, 0.0142, 0, 0.8], [0.0012, 0.0172, 0.0166, 0, 1.15], [0.0095, 0.0175, 0.0168, 0, 1.25], [0.011, 0.0189, 0.0182, 0, 1.45], [0.025, 0.0192, 0.0164, 0.0005, 1.3], [0.033, 0.0192, 0.0142, 0.003, 1.3], [0.039, 0.0192, 0.0122, 0.007, 1.35], [0.0435, 0.0184, 0.01, 0.0118, 1.5]];
+      net(black, 28, hull.length, (u, v, i, j) => {
         const [t, r, h, back, shade] = hull[Math.min(j, hull.length - 1)], c = PNVG.apart / 2 + t * T, a = u * TAU, e = (c + r * wide) * Math.cos(a), q = Math.abs(e), d = (q - c) / wide, A = Math.sqrt(Math.max(0, r * r - d * d)), k = 0.007 * ease((1 - q / c) * 2.5), high = q < c ? (A + h + Math.sqrt((A - h) ** 2 + k * k)) / 2 : A;
         const ahead = t - back * hill(e, c * 0.5) - Math.max(-r * 0.6, q - c) * T * ease((t - 0.018) / 0.024), p = mid.clone().addScaledVector(side, e).addScaledVector(dir, ahead); p.y += j === hull.length ? 0 : Math.sign(Math.sin(a)) * (Math.abs(Math.sin(a)) < 1e-6 ? 0 : high); return { p, uv: [u * 0.16, t], s: j === hull.length ? 0.8 : shade };
       }, { cap0: 0.7 });
       { const p = mid.clone().addScaledVector(dir, 0.0335); both(q => { const o = p.clone().addScaledVector(side, q * 0.0052).setY(PNVG.at[1] + 0.0136); rod('gunSteel', o, V(0, 1, 0.5), [[0, 0.0016, 0.0016, 0.6], [0.0022, 0.0015, 0.0015, 0.8]], 6, { cap1: 0.6 }); }); }      // two screws in the dip between the tubes
       for (const t of tubes) {
-        rod('gunDark', t.from, dir, [[0.001, 0.0162, 0.0162, 1], [-0.0035, 0.0158, 0.0158, 1.3], [-0.0042, 0.0146, 0.0146, 1.4], [-0.0035, 0.0132, 0.0132, 1], [0, 0.0128, 0.0128, 0.6]], 16);      // rubber around the eyepiece
-        const blocks = [0.0471, 0.0521, 0.0573].flatMap(q => [[q, 0.0171, 0, 1.6], [q + 0.0043, 0.0171, 0, 1.6], [q + 0.0045, 0.016, 0, 0.7], [q + 0.005, 0.016, 0, 0.7]]);
-        rod(black, t.from, t.dir, [[0.036, 0.0155, 0, 1.1], [0.0465, 0.0155, 0, 1.1], [0.0469, 0.0158, 0, 0.8], ...blocks], 48, { cut: (i, j) => j > 2 && (j - 3) % 4 < 2 && (i + (Math.floor((j - 3) / 4) % 2) * 2) % 4 === 0 ? 0.0016 : 0 });      // focus ring with its staggered blocks
-        rod('gunDark', t.from, t.dir, [[0.0615, 0.0155, 0, 1.1], [0.0625, 0.0177, 0, 1.7], [0.071, 0.0178, 0, 1.9], [0.0726, 0.0168, 0, 2.2], [0.0726, 0.014, 0, 2], [0.0716, 0.0128, 0, 1], [0.066, 0.0122, 0, 0.5]], 20);      // smooth rim
-        const x = Y.clone().cross(t.dir); net('nvLens', 18, 5, (u, v, i, j) => { const a = u * TAU, k = j ? (5 - j) / 4 : 1, R = 0.0126 * k, q = j ? 0.0672 + 0.003 * (1 - k * k) : 0.064; return { p: t.from.clone().addScaledVector(t.dir, q).addScaledVector(x, Math.cos(a) * R).add(V(0, Math.sin(a) * R, 0)), uv: [0.5 - Math.cos(a) * k * 0.48, 0.5 + Math.sin(a) * k * 0.48], s: 1.25 }; }, { cap0: true });      // glass
+        rod('gunDark', t.from, dir, [[0.001, 0.0162, 0.0162, 1], [-0.0035, 0.0158, 0.0158, 1.3], [-0.0042, 0.0146, 0.0146, 1.4], [-0.0005, 0.0128, 0.0128, 0.6]], 12);      // rubber around the eyepiece
+        rod(black, t.from, t.dir, [[0.036, 0.0155, 0, 1.1], [0.0468, 0.0157, 0, 0.9], ...[0.0471, 0.0522, 0.0573].flatMap(q => [[q, 0.0171, 0, 1.6], [q + 0.0046, 0.0171, 0, 1.6]])], 24, { cut: (i, j) => j > 1 && (i + (j >> 1)) % 2 ? 0.0015 : 0 });      // focus ring with its staggered blocks
+        rod('gunDark', t.from, t.dir, [[0.0615, 0.0155, 0, 1.1], [0.0625, 0.0177, 0, 1.7], [0.071, 0.0178, 0, 1.9], [0.0726, 0.0168, 0, 2.2], [0.0726, 0.0138, 0, 2], [0.067, 0.0124, 0, 0.6]], 14);      // smooth rim
+        const x = Y.clone().cross(t.dir); net('nvLens', 12, 3, (u, v, i, j) => { const a = u * TAU, k = j ? (3 - j) / 2 : 1, R = 0.0126 * k, q = j ? 0.0672 + 0.003 * (1 - k * k) : 0.064; return { p: t.from.clone().addScaledVector(t.dir, q).addScaledVector(x, Math.cos(a) * R).add(V(0, Math.sin(a) * R, 0)), uv: [0.5 - Math.cos(a) * k * 0.48, 0.5 + Math.sin(a) * k * 0.48], s: 1.25 }; }, { cap0: true });      // glass
       }
     }
     // at the back: battery pack with its cable to the front, a marker light on top
