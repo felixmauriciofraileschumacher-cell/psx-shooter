@@ -114,7 +114,7 @@ function fireOnce() {
   if (hit.target) { hit.target.jolt = true; hit.target.hurt = { dir, part: hit.part, p: hit.p }; hit.target.hits += (hit.part === 'head' ? GUN.bodyHits : (hit.part === 'legs' ? LEGS : 1) * powerAt(first.t + (passed ? hit.t : 0))) * keep; if (hit.target.hits >= GUN.bodyHits) { hit.target.down = true; life.events.push({ type: 'die', from: hit.target, head: hit.part === 'head' }); } foeHit(hit.target); }
   gun.ammo--; gun.shots++;
   gun.climb += GUN.kick + (aimed('aimKick') - GUN.kick) * gun.aim; p.yaw += (Math.random() - 0.5) * GUN.sideKick;
-  gun.events.push({ type: 'shot', hit: first, dir: way }); makeNoise(p.x, p.y, p.z, GUN.hear);
+  gun.events.push({ type: 'shot', hit: first, dir: way }); nearMiss(eye, way, first.t, hit.target); if (passed) nearMiss(first.p, dir, hit.t, hit.target); makeNoise(p.x, p.y, p.z, GUN.hear);
 }
 function startCheck() {
   if (gun.reloading || gun.checking || gun.next || gun.low > 0.3) return;

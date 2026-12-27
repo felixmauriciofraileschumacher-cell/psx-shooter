@@ -15,6 +15,7 @@ const FOE = {
   mag: [14, 22], reload: 2.6,                  // shots until an enemy has to reload, and the seconds it takes: your moment to move
   gain: 4.5, slow: 6,                          // m/s that they gain or lose per second when they start or stop
   hearSprint: 8, hearStep: 6, hearSlow: 3.5, hearCrouch: 1.5, hearDoor: 5, hearAK: 25, wall: 0.65,
+  nearMiss: 1.5, guess: { off: 0.35, far: [0.4, 0.75] },      // your bullet passes this close to a head, or hits this close to a body: they notice it. guess: they only know roughly where it came from: radians to either side, and the share of the real distance they go to look
 };
 const life = { health: 100, over: null, time: 0, events: [], walked: 0 };
 // how well lit the player is, 0 to 1. js/main.js connects `measure` to the real lights
@@ -25,7 +26,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function resetFoe(t) {
   [t.x, t.y, t.z] = t.home;
-  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, quiet: 0, ouch: 0, left: Math.round(between(FOE.mag)), reloading: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
+  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, guess: null, since: 0, wait: 0, shots: 0, quiet: 0, ouch: 0, left: Math.round(between(FOE.mag)), reloading: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
 }
 // put everyone in place. With no number given, picks a random layout, never the same one twice running.
 function useLayout(n) {
@@ -67,8 +68,26 @@ function makeNoise(x, y, z, range, from) {
     const d = Math.hypot(x - t.x, z - t.z) + Math.abs(y - t.y) * 1.5; if (d > range) continue;
     if (d > range * FOE.wall && !clearLine(eyeOf(t), [x, y + 1.4, z])) continue;
     if (t.state !== 'hunt') { t.state = 'look'; t.hold = between(FOE.holdOff); } else t.goal = null;
-    t.wary = true; t.spot = [x, y + 1.3, z]; t.since = 0;
+    t.wary = true; t.spot = [x, y + 1.3, z]; t.since = 0; t.guess = null;
   }
+}
+// Your bullet flew from `from` in direction `dir` for `len` metres, where it hit something (or not). Whoever it nearly hit is startled and comes looking, but only roughly in your direction. Hearing the gun itself (makeNoise) tells them exactly where you are
+function nearMiss(from, dir, len, struck) {
+  if (foesOff) return;
+  for (const t of targets) {
+    if (t.down || t === struck || t.state === 'fight' || t.wary && t.since < 2 && t.state !== 'guard') continue;      // someone who has just heard something keeps to that
+    const e = eyeOf(t), along = Math.max(0, Math.min(len, e.reduce((s, v, i) => s + (v - from[i]) * dir[i], 0))), at = k => from.map((v, i) => v + dir[i] * k), end = at(len), body = Math.max(t.y + 0.2, Math.min(e[1], end[1]));
+    const p = Math.hypot(...at(along).map((v, i) => v - e[i])) < FOE.nearMiss ? at(Math.min(along, len - 0.05)) : Math.hypot(end[0] - t.x, end[1] - body, end[2] - t.z) < FOE.nearMiss ? at(len - 0.05) : null;
+    if (!p || !clearLine(e, p)) continue;      // the wall in between took it
+    const way = Math.atan2(from[0] - t.x, from[2] - t.z); t.guess = { way, far: Math.hypot(from[0] - t.x, from[2] - t.z), tries: 8 }; t.spot = [t.x + Math.sin(way), t.y + 1.3, t.z + Math.cos(way)];
+    t.state = 'look'; t.path = t.goal = null; t.hold = between(FOE.holdOff); t.wary = true; t.since = 0;
+  }
+}
+// where to go and look after a near miss: a place they can walk to without a long detour. One try at a time while they look around, because finding a way takes a few milliseconds. No luck: they search where they stand
+function guessSpot(t) {
+  const G = t.guess, a = G.way + (Math.random() * 2 - 1) * FOE.guess.off, d = G.far * between(FOE.guess.far) * (0.3 + G.tries * 0.0875), x = t.x + Math.sin(a) * d, z = t.z + Math.cos(a) * d, y = NAV.floorAt(x, z, t.y); if (!--G.tries) t.guess = null;
+  if (y < -5 || !NAV.clear(x, z, y)) return; const r = NAV.route([t.x, t.y, t.z], [x, y, z], doorBetween); let long = 0, q = t; for (const n of r || []) { long += Math.hypot(n.x - q.x, n.z - q.z); q = n; }
+  if (r && long < d * 1.5 + 3) { t.spot = [x, y + 1.3, z]; t.guess = null; }
 }
 // is an open door between two points? Doors that are still opening count as fully open. Moving away from a door is always allowed
 const ROOM = LEAF.foe + LEAF.half + 0.06;
@@ -183,7 +202,7 @@ function updateFoes(dt) {
     if (foesOff) { Object.assign(t, { look: null, mood: 0, eyeing: false, state: 'guard', path: null, goal: null, moving: 0, running: false, pace: 0, notice: 0, seen: false, wary: false, shots: 0, hold: 0, shoved: 0 }); t.pitch -= t.pitch * Math.min(1, 10 * dt); continue; }
     t.think -= dt; t.since += dt; t.phase += dt;
     if (t.think <= 0) {                                 // look around 20 times a second
-      t.think += 0.05; const part = visiblePart(t), was = t.seen; t.seen = !!part;
+      t.think += 0.05; if (t.guess) { if (t.state === 'look') guessSpot(t); else t.guess = null; } const part = visiblePart(t), was = t.seen; t.seen = !!part;
       if (part) {
         if (t.state === 'fight') { if (!was && t.since > 1) t.wait = Math.max(t.wait, between(FOE.reactAgain)); t.spot = part; t.since = 0; }
         else {
