@@ -1,11 +1,11 @@
 // The sound of the "Extraction successful" screen: a distorted guitar riff with drums, ending on a chord that rings out.
 // Values to play with. riff: which one of RIFFS the game plays. volume: loudness. dirt: how distorted the guitars are.
-const SUCCESS = { riff: 'heavy', volume: 0.3, dirt: 26, hall: 1.8 };
+const SUCCESS = { riff: 'doom', volume: 0.3, dirt: 26, hall: 1.8 };
 // Times count in sixteenth notes. chords: [start, length, semitones above low D, 1 = short and muted by the palm]. end: start of the last chord, which rings for `ring` seconds
 const RIFFS = {
   heavy: { bpm: 88, end: 14, ring: 3.4, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 3], [6, 1, 0, 1], [7, 1, 0, 1], [8, 3, 5], [11, 1, 0, 1], [12, 2, 1], [14, 0, 0]],
     kick: [0, 3, 6, 7, 8, 11, 14], snare: [4, 12, 13, 13.5, 14] },
-  // shorter proposals, to compare on sounds/listen-guns.html
+  // shorter ones (doom is in the game), to compare on sounds/listen-guns.html
   short: { bpm: 88, end: 8, ring: 2.4, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 3], [6, 1, 0, 1], [7, 1, 1], [8, 0, 0]], kick: [0, 3, 6, 7, 8], snare: [4, 7, 7.5, 8] },
   doom: { bpm: 64, end: 6, ring: 2.5, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 1], [6, 0, 0]], kick: [0, 3, 4, 6], snare: [2, 5, 5.5, 6] },
   hammer: { bpm: 78, end: 8, ring: 2.2, chords: [[0, 1, 0, 1], [1, 1, 0, 1], [2, 2, 3], [4, 1, 0, 1], [5, 1, 0, 1], [6, 2, 5], [8, 0, 0]], kick: [0, 1, 4, 5, 8], snare: [2, 6, 7, 7.5, 8] },
