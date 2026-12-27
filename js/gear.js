@@ -2,7 +2,7 @@
 // KS-1: 13.7" barrel. KS-3: the same rifle with a shorter barrel and handguard. The SR-25 is a longer relative with its own front, magazine and scope (sr25.js). The MCX has its own body in mcx.js and shares the sights, magazine, pistol grip and hands. Both rifle and sight (xps or vortex, SIGHTS in vortex.js) are chosen in the menu; these are the standard ones.
 const GEAR = { rifle: 'KS-1', sight: 'xps', handguard: { 'KS-1': 0.324, 'KS-3': 0.268, 'SR-25': 0.375 }, bodyBack: 0.33 };      // metres; how far the body sits behind your eyes
 const RIFLE = { bore: -0.069, front: -0.07 };      // the origin is the centre of the sight, the barrel points along -z
-const DBAL_SIZE = 0.8;      // size of the laser module on the KS rifles, 1 = as first built (user's choice: 20% smaller)
+const DBAL_SIZE = 0.8, DBAL_AHEAD = 0.0172;      // the laser module on the KS rifles. Size: 1 = as first built (user's choice: 20% smaller). Ahead: metres further forward than right in front of the thumb, so it ends level with the front of the rail (user's choice)
 const RAIL_TEETH = 0.068;      // no teeth on the rail behind this point
 const KS_BORE = RIFLE.bore, rifleLength = kind => { const m = kind === 'MCX'; GEAR.rifle = kind; RIFLE.bore = m ? MCX.bore : KS_BORE; RIFLE.port = m ? MCX.port : -0.01; RIFLE.guard = m ? MCX.back - MCX.long : RIFLE.front - GEAR.handguard[kind]; RIFLE.muzzle = RIFLE.guard - (m ? MCX.tip : kind === 'SR-25' ? 0.125 * SR.suppressor : 0.125); }; rifleLength(GEAR.rifle);
 
@@ -105,7 +105,7 @@ function makeRifle(root, material) {
 
   // --- top rail, without teeth where the laser module is clamped on: behind the last tooth a smooth strip runs to the charging handle ---
   box(T, -0.0095, 0.0095, B + 0.019, B + 0.027, G, 0.1022, { shade: 0.8 });
-  for (let z = G + 0.001; z < RAIL_TEETH; z += 0.0112) if (sr || !(z > G + 0.038 && z < G + 0.07)) plate(T, [[-0.0085, B + 0.027], [0.0085, B + 0.027], [0.0107, B + 0.0288], [0.0085, B + 0.031], [-0.0085, B + 0.031], [-0.0107, B + 0.0288]], [], z, z + 0.006, 'z', 1.08);
+  for (let z = G + 0.001; z < RAIL_TEETH; z += 0.0112) if (sr || !(z > G + 0.022 && z < G + 0.06)) plate(T, [[-0.0085, B + 0.027], [0.0085, B + 0.027], [0.0107, B + 0.0288], [0.0085, B + 0.031], [-0.0085, B + 0.031], [-0.0107, B + 0.0288]], [], z, z + 0.006, 'z', 1.08);
 
   { let z = G + 0.001; while (z + 0.0112 < RAIL_TEETH) z += 0.0112; plate(T, [[z + 0.0055, B + 0.0265], [z + 0.0055, B + 0.031], [z + 0.0075, B + 0.031], [z + 0.0125, B + 0.0265]], [], -0.0085, 0.0085, 'x', 1.08);      // the last tooth slopes down to the strip
     plate(T, [[-0.0099, B + 0.02], [0.0099, B + 0.02], [0.0099, B + 0.0248], [0.0078, B + 0.0273], [-0.0078, B + 0.0273], [-0.0099, B + 0.0248]], [], z + 0.0085, 0.1025, 'z', 1.02); }
@@ -207,8 +207,8 @@ hollow(T, B, [[0.0198, S, 1.1], [0.0178, S, 1.1], [0.0172, S + 0.0007, 0.8], [0.
   }
   }
   { const g = group(); finish(g); if (pictures.length) g.add(...pictures);
-    if (!mcx && !sr) {      // the laser module gets smaller towards the rail it stands on and the thumb behind it, so both keep touching
-      const k = DBAL_SIZE, y = B + 0.031, z = G + 0.0932, m = new THREE.Matrix4().makeScale(k, k, k).setPosition(0, y * (1 - k), z * (1 - k)); for (const o of g.children) o.geometry.applyMatrix4(m); RIFLE.lens = new THREE.Vector3(...RIFLE.lens).applyMatrix4(m).toArray(); } }
+    if (!mcx && !sr) {      // the laser module gets smaller towards the rail it stands on, and moves to the front
+      const k = DBAL_SIZE, y = B + 0.031, z = G + 0.0932, m = new THREE.Matrix4().makeScale(k, k, k).setPosition(0, y * (1 - k), z * (1 - k) - DBAL_AHEAD); for (const o of g.children) o.geometry.applyMatrix4(m); RIFLE.lens = new THREE.Vector3(...RIFLE.lens).applyMatrix4(m).toArray(); } }
 
   // --- moving parts ---
   const selector = group(), wide = mcx ? 0.0174 : 0.0111; selector.position.set(-wide, KS_BORE - 0.031 - low, 0.0645); for (const s of [-1, 1]) { const x = s < 0 ? 0 : wide * 2; disc('gunDark', 'x', x, 0, 0, 0.0052, s * 0.0032, 2.1, 12); disc('gunSteel', 'x', x + s * 0.0032, 0, 0, 0.0022, s * 0.0004, 0.5, 6);
