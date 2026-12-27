@@ -178,6 +178,7 @@ else {
     if (e.code === 'Digit1') selectGun('rifle'); if (e.code === 'Digit2') selectGun('pistol');
     if (e.code === 'KeyH') arms.toggleLaser(); if (e.code === 'KeyG') arms.toggleTorch(); if (e.code === 'KeyN' && !life.over) { usedNight = true; toggleNight(); arms.nightSound(night.on); }
     if (e.code === 'KeyK') { showKeys = !showKeys; try { localStorage.setItem('keybinds', showKeys ? '1' : '0'); } catch { /* storage off */ } }
+    if (e.code === 'KeyT' && !e.metaKey && !e.ctrlKey && !e.altKey) { bleak.checked = !bleak.checked; bleak.onchange(); }      // Test look on and off, to compare while playing
     if (e.code === 'KeyR') { if (!gun.ammo && gun.spare) startReload(); else holdR = 0; } if (e.code === 'KeyL') restart();
     if (e.code === 'KeyQ') lean = lean === -1 ? 0 : -1; if (e.code === 'KeyE') lean = lean === 1 ? 0 : 1;
   });
