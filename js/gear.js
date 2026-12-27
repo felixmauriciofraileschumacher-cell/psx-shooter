@@ -180,9 +180,9 @@ hollow(T, B, [[0.0198, S, 1.1], [0.0178, S, 1.1], [0.0172, S + 0.0007, 0.8], [0.
   finish(xps); xps.add(...pictures.splice(0));
 
   if (mcx) makeMawl(b, disc, decal); else if (!sr) {      // the MCX has a tube-shaped module of its own, see js/mawl.js
-  // --- DBAL-A2, measured from photos: a flat box, centred on the rail. `slim` makes it narrower than the real one, which looked too wide next to the handguard (1 = real width) ---
+  // --- DBAL-A2, measured from photos: a flat box, centred on the rail. `slim` makes it narrower than the real one, which looked too wide next to the handguard (1 = real width; was 0.9, the user wanted it 10% wider again after DBAL_SIZE) ---
   {
-    const slim = 0.9, cx = 0, y0 = B + 0.0325, h = 0.0215, y1 = y0 + h, z1 = G + 0.0835, W = 0.033 * slim, ym = y0 + h / 2, at = (px, py) => [cx + (px - 602) * 0.00013 * slim, z1 - (668 - py) * 0.00013];
+    const slim = 0.99, cx = 0, y0 = B + 0.0325, h = 0.0215, y1 = y0 + h, z1 = G + 0.0835, W = 0.033 * slim, ym = y0 + h / 2, at = (px, py) => [cx + (px - 602) * 0.00013 * slim, z1 - (668 - py) * 0.00013];
     const body = (c, top) => [[cx - W + c, y0], [cx + W - c, y0], [cx + W, y0 + c], [cx + W, top - c], [cx + W - c, top], [cx - W + c, top], [cx - W, top - c], [cx - W, y0 + c]];
     plate(K, body(0.0016, y1), [], z1 - 0.0202, z1, 'z', 1); plate(K, body(0.002, y1), [], z1 - 0.0662, z1 - 0.0207, 'z', 1.04); plate('gunDark', body(0.0024, y1 - 0.0006), [], z1 - 0.021, z1 - 0.02, 'z');      // two halves with a seam
     // front: lamp, battery cap and laser openings, with their covers flipped open
