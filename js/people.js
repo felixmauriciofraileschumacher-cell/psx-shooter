@@ -108,6 +108,18 @@ function skinTools(light) {
   return Object.assign(tool, { bag, V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, pouch, band, chain, creases, finish });
 }
 
+// The form of a head, also used in operator.js. Heights from the base of the skull; the face looks to +z. turned: spreads the points, more of them in the face
+function headForm({ V, clamp, hill, TAU, between3, pow }) {
+  const skull = between3([[0.014, 0.03, 0.034, 0, 0.012, 0.6], [0.026, 0.047, 0.06, 0, 0.019, 0.75], [0.04, 0.054, 0.075, 0, 0.013, 0.85], [0.06, 0.06, 0.084, 0, 0.007, 0.92], [0.085, 0.066, 0.09, 0, 0.003, 0.96], [0.115, 0.0705, 0.0945, 0, 0, 1], [0.15, 0.073, 0.0965, 0, -0.002, 1], [0.185, 0.0745, 0.0975, 0, -0.004, 1.02], [0.215, 0.071, 0.092, 0, -0.006, 1.05], [0.24, 0.058, 0.077, 0, -0.009, 1.08], [0.257, 0.038, 0.052, 0, -0.012, 1.1], [0.267, 0.012, 0.017, 0, -0.014, 1.1]]), turned = u => { const a = (u - 0.5) * TAU; return a - 0.6 * Math.sin(a); };
+  const features = (x, y) => { const s = Math.abs(x), n = clamp((y - 0.104) / 0.05), bridge = y < 0.104 ? 0.0225 * hill(y - 0.104, 0.0058) : 0.0225 - 0.017 * n ** 0.8;
+    return bridge * hill(x, 0.0078 + 0.0035 * (1 - n)) * (y > 0.154 ? hill(y - 0.154, 0.012) : 1) + 0.0075 * hill(s - 0.0125, 0.0055) * hill(y - 0.103, 0.0062)      // nose and nostrils
+      + 0.0062 * hill(y - 0.1635, 0.0075) * hill(s - 0.027, 0.024) - 0.0095 * hill(s - 0.031, 0.0135) * hill(y - 0.147, 0.0105) + 0.0058 * hill(s - 0.031, 0.0095) * hill(y - 0.1455, 0.0058)      // brow, eye sockets, eyeballs under the lids
+      + 0.005 * hill(s - 0.048, 0.013) * hill(y - 0.121, 0.012) - 0.0035 * hill(s - 0.05, 0.012) * hill(y - 0.08, 0.016) + 0.006 * hill(x, 0.026) * hill(y - 0.073, 0.017)      // cheekbones, hollow cheeks, around the mouth
+      + 0.0036 * hill(x, 0.017) * hill(y - 0.0775, 0.0042) + 0.004 * hill(x, 0.0145) * hill(y - 0.0655, 0.0042) - 0.0042 * hill(x, 0.021) * hill(y - 0.0715, 0.0026) - 0.003 * hill(x, 0.017) * hill(y - 0.056, 0.005) + 0.0085 * hill(x, 0.018) * hill(y - 0.041, 0.011); };      // lips, chin
+  const skullAt = (a, y, off = 0) => { const [, w, d, x, z, s] = skull(y), p = V(pow(Math.sin(a), 0.94) * (w + off) + x, y, pow(Math.cos(a), 0.94) * (d + off) + z); if (Math.cos(a) > 0) p.z += features(p.x, y) * clamp(Math.cos(a) * 3); p.x *= 1 - 0.05 * hill(y - 0.165, 0.02) * clamp(Math.cos(a) * 1.6); return { p, s }; };
+  return { skull, turned, skullAt };
+}
+
 // The skin of one outfit: a list of { name: texture, geometry }. A * in the name becomes the skin tone. rest: where each bone is in the modelling pose
 function shapePerson(outfit, limbs, rest) {
   const tool = skinTools(PERSON.light), { V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, pouch, band, chain, creases, finish } = tool;
@@ -206,13 +218,7 @@ function shapePerson(outfit, limbs, rest) {
   tool.T = new THREE.Matrix4().makeTranslation(0, hip + 0.57, 0); tool.W = p => { const k = ease((p.y - hip - 0.53) / 0.09); return [[BONE.torso, 1 - k], [BONE.head, k]]; };
   column(skin, [[-0.05, 0.075, 0.066, 0, -0.016, 0.7], [-0.005, 0.056, 0.057, 0, -0.012, 0.85], [0.03, 0.052, 0.055, 0, -0.014, 0.85], [0.07, 0.052, 0.054, 0, -0.022, 0.7]], 16, { sub: 2, push: (a, y) => 0.004 * hill(Math.abs(a) - 0.62, 0.2) * hill(y, 0.03) + 0.005 * hill(a, 0.22) * hill(y - 0.024, 0.012) });
   tool.W = () => [[BONE.head, 1]];
-  const skull = between3([[0.014, 0.03, 0.034, 0, 0.012, 0.6], [0.026, 0.047, 0.06, 0, 0.019, 0.75], [0.04, 0.054, 0.075, 0, 0.013, 0.85], [0.06, 0.06, 0.084, 0, 0.007, 0.92], [0.085, 0.066, 0.09, 0, 0.003, 0.96], [0.115, 0.0705, 0.0945, 0, 0, 1], [0.15, 0.073, 0.0965, 0, -0.002, 1], [0.185, 0.0745, 0.0975, 0, -0.004, 1.02], [0.215, 0.071, 0.092, 0, -0.006, 1.05], [0.24, 0.058, 0.077, 0, -0.009, 1.08], [0.257, 0.038, 0.052, 0, -0.012, 1.1], [0.267, 0.012, 0.017, 0, -0.014, 1.1]]), turned = u => { const a = (u - 0.5) * TAU; return a - 0.6 * Math.sin(a); };
-  const features = (x, y) => { const s = Math.abs(x), n = clamp((y - 0.104) / 0.05), bridge = y < 0.104 ? 0.0225 * hill(y - 0.104, 0.0058) : 0.0225 - 0.017 * n ** 0.8;
-    return bridge * hill(x, 0.0078 + 0.0035 * (1 - n)) * (y > 0.154 ? hill(y - 0.154, 0.012) : 1) + 0.0075 * hill(s - 0.0125, 0.0055) * hill(y - 0.103, 0.0062)      // nose and nostrils
-      + 0.0062 * hill(y - 0.1635, 0.0075) * hill(s - 0.027, 0.024) - 0.0095 * hill(s - 0.031, 0.0135) * hill(y - 0.147, 0.0105) + 0.0058 * hill(s - 0.031, 0.0095) * hill(y - 0.1455, 0.0058)      // brow, eye sockets, eyeballs under the lids
-      + 0.005 * hill(s - 0.048, 0.013) * hill(y - 0.121, 0.012) - 0.0035 * hill(s - 0.05, 0.012) * hill(y - 0.08, 0.016) + 0.006 * hill(x, 0.026) * hill(y - 0.073, 0.017)      // cheekbones, hollow cheeks, around the mouth
-      + 0.0036 * hill(x, 0.017) * hill(y - 0.0775, 0.0042) + 0.004 * hill(x, 0.0145) * hill(y - 0.0655, 0.0042) - 0.0042 * hill(x, 0.021) * hill(y - 0.0715, 0.0026) - 0.003 * hill(x, 0.017) * hill(y - 0.056, 0.005) + 0.0085 * hill(x, 0.018) * hill(y - 0.041, 0.011); };      // lips, chin
-  const skullAt = (a, y, off = 0) => { const [, w, d, x, z, s] = skull(y), p = V(pow(Math.sin(a), 0.94) * (w + off) + x, y, pow(Math.cos(a), 0.94) * (d + off) + z); if (Math.cos(a) > 0) p.z += features(p.x, y) * clamp(Math.cos(a) * 3); p.x *= 1 - 0.05 * hill(y - 0.165, 0.02) * clamp(Math.cos(a) * 1.6); return { p, s }; };
+  const { skull, turned, skullAt } = headForm(tool);
   const ys = [0.014, 0.026, 0.04, 0.05, 0.059, 0.0655, 0.0715, 0.0775, 0.086, 0.095, 0.102, 0.108, 0.118, 0.129, 0.1385, 0.1455, 0.1525, 0.161, 0.17, 0.184, 0.2, 0.22], rows = O === 1 ? ys.filter(y => y > 0.09 && y < 0.19) : O ? ys : ys.filter(y => y < 0.21);      // hair, a beret or the wrap covers the rest
   net('foeFace*', 24, rows.length - 1, (u, v, i, j) => { const a = turned(u), y = rows[j], { p, s } = skullAt(a, y); return { p, s: s * (1 - 0.16 * hill(Math.abs(p.x) - 0.031, 0.013) * hill(y - 0.149, 0.007) - 0.2 * hill(p.x, 0.014) * hill(y - 0.0965, 0.004)), uv: [u, y / 0.268] }; }, { cap0: 0.5, cap1: true });
   if (O !== 1) both(s => net(skin, 9, 4, (u, v, i, j) => { const f = u * TAU, r = [1, 1.06, 0.9, 0.62, 0.3][j], long = 0.031 * r * (Math.sin(f) < 0 ? 1.02 : 1), wide = 0.0175 * r * (1 - 0.25 * Math.max(0, -Math.sin(f))), out = [0, 0.012, 0.0145, 0.009, 0.007][j]; return { p: V(s * (0.069 + out + 0.35 * Math.max(0, -Math.cos(f) * wide)), 0.13 + Math.sin(f) * long, -0.008 + Math.cos(f) * wide - Math.sin(f) * 0.005), uv: [u * 0.1, v * 0.04], s: [0.8, 1, 1.02, 0.68, 0.55][j] }; }, { cap1: 0.5 }));      // ears
