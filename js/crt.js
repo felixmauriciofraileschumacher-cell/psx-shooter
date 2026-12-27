@@ -36,15 +36,15 @@ function makeCrt(renderer) {
     float k = mod(floor(gl_FragCoord.x), 3.0); q *= mix(vec3(1.0), vec3(k < 0.5, k > 0.5 && k < 1.5, k > 1.5) * 1.6 + 0.47, ${f(CRT.mask)});
     vec2 e = p - 0.5; q *= ${f(CRT.lift)} * (1.0 - ${f(CRT.corners)} * smoothstep(0.18, 0.5, dot(e, e))); gl_FragColor = vec4(sqrt(clamp(q, 0.0, 1.0)), 1.0); }`;
   // On touch devices beam is worked out once for each horizontal line and every second pixel sideways and then only stretched. 0.86: leaves room for what is brighter than white
-  const lines = LIGHT && step(uniforms, head + `vec2 at = gl_FragCoord.xy * cell, p = at / res; ${beam}
+  const light = typeof LIGHT !== 'undefined' && LIGHT, lines = light && step(uniforms, head + `vec2 at = gl_FragCoord.xy * cell, p = at / res; ${beam}
     gl_FragColor = vec4(sqrt(q) * 0.86, 1.0); }`);
-  const screen = step(uniforms, head + (LIGHT ? `vec2 p = gl_FragCoord.xy / res; vec3 q = texture2D(a, gl_FragCoord.xy / cell / midRes).rgb / 0.86; q *= q;\n` : `vec2 p = gl_FragCoord.xy / res; ${beam}\n`) + front);
+  const screen = step(uniforms, head + (light ? `vec2 p = gl_FragCoord.xy / res; vec3 q = texture2D(a, gl_FragCoord.xy / cell / midRes).rgb / 0.86; q *= q;\n` : `vec2 p = gl_FragCoord.xy / res; ${beam}\n`) + front);
   return {
     // w, h: the game picture. outW, outH: the canvas. want: false = the canvas is the game picture itself
     // at: left, top and pixel size of the display (js/hud.js) on the canvas
     size(want, w, h, outW, outH, at) {
       on = want; place = at; if (text.value) { text.value.dispose(); text.value = null; } if (pic.value) { pic.value.dispose(); pic.value = null; } if (!on) { for (const t of [wide, glowA, glowB, mid]) t.setSize(4, 4); return; }
-      W = w; H = h; OW = outW; OH = outH; src.value.set(W, H); res.value.set(OW, OH); small.value.set(W >> 2, H >> 2); high.value = Math.max(3, Math.round(OH / H)); const half1 = LIGHT && OW >= W * 2 ? Math.ceil(OW / 2) : OW; sideRes.value.set(half1, H); wide.setSize(half1, H); if (LIGHT) { midRes.value.set(half1, Math.ceil(OH / high.value)); cell.value.set(OW / half1, high.value); mid.setSize(midRes.value.x, midRes.value.y); } glowA.setSize(W >> 2, H >> 2); glowB.setSize(W >> 2, H >> 2);
+      W = w; H = h; OW = outW; OH = outH; src.value.set(W, H); res.value.set(OW, OH); small.value.set(W >> 2, H >> 2); high.value = Math.max(3, Math.round(OH / H)); const half1 = light && OW >= W * 2 ? Math.ceil(OW / 2) : OW; sideRes.value.set(half1, H); wide.setSize(half1, H); if (light) { midRes.value.set(half1, Math.ceil(OH / high.value)); cell.value.set(OW / half1, high.value); mid.setSize(midRes.value.x, midRes.value.y); } glowA.setSize(W >> 2, H >> 2); glowB.setSize(W >> 2, H >> 2);
       const t = pic.value = new THREE.FramebufferTexture(W, H, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; renderer.setViewport(0, 0, W, H);
     },
     // m: the dot and ring of the sight, see mark in js/hud.js

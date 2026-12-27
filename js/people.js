@@ -4,7 +4,7 @@
 // light: how bright they are, so they can be spotted in dark rooms. hip: height of the hips. The other values are lengths in metres. gunAt: where the rifle is, seen from between the shoulders
 const PERSON = { light: 1.45, hip: 0.88, thigh: 0.43, shoulder: 0.5, upper: 0.285, fore: 0.255, gunAt: [-0.1, 0.07, 0.44], shapes: [] };
 // The skeleton, in this order. The "half" bones sit in a joint and turn half as far as the joint itself: they keep elbows, knees and shoulders round.
-const BONE = { hips: 0, torso: 1, head: 2, arm: k => 3 + k * 4, leg: k => 11 + k * 4 };      // each arm: half, upper, half, lower. each leg the same. k: 0 = right, 1 = left
+const BONE = { hips: 0, torso: 1, head: 2, arm: k => 3 + k * 4, leg: k => 11 + k * 4, foot: k => 19 + k };      // each arm: half, upper, half, lower. each leg the same. k: 0 = right, 1 = left
 
 function makePerson(group, art, outfit, tone) {
   const V = (...a) => new THREE.Vector3(...a), Q = () => new THREE.Quaternion(), Z = V(0, 0, 1);
@@ -23,8 +23,8 @@ function makePerson(group, art, outfit, tone) {
   }
   const limbs = [arm(-1, 0, onGun(-0.032, -0.082, -0.238), V(-0.75, -1, -0.25)), arm(1, 0.05, onGun(0.045, -0.078, 0.045), V(0.5, -1, 0))];
   const legs = [-1, 1].map(s => {
-    const thigh = joint(hips, s * 0.088, 0, 0), shin = joint(thigh, 0, -PERSON.thigh, 0), top = half(hips, o => o.copy(thigh.quaternion), p => p.copy(thigh.position), Q()), knee = half(thigh, o => o.copy(shin.quaternion), p => p.copy(shin.position), Q()); bones.push(top, thigh, knee, shin); return { thigh, shin };
-  });
+    const thigh = joint(hips, s * 0.088, 0, 0), shin = joint(thigh, 0, -PERSON.thigh, 0), top = half(hips, o => o.copy(thigh.quaternion), p => p.copy(thigh.position), Q()), knee = half(thigh, o => o.copy(shin.quaternion), p => p.copy(shin.position), Q()); bones.push(top, thigh, knee, shin); return { thigh, shin, foot: joint(shin, 0, -(PERSON.hip - PERSON.thigh - 0.09), 0) };
+  }); bones.push(...legs.map(l => l.foot));
   const rifle = joint(arms, ...G); let count = makeAK47(rifle, art); const shapes = [...rifle.children];
 
   // the pose the skin was modelled in
@@ -175,7 +175,7 @@ function shapePerson(outfit, limbs, rest) {
     pouch(trousers, cx + s * 0.09, 0.655, 0.004, 0.056, 0.07, 0.012, s * Math.PI / 2, { shade: 0.98, puff: 0.007 }); pouch(trousers, cx + s * 0.096, 0.712, 0.004, 0.059, 0.02, 0.011, s * Math.PI / 2, { shade: 1.12 });      // cargo pocket with flap
     if (O === 0 && !k) { pouch('foePouch', cx - 0.115, 0.735, 0.03, 0.036, 0.085, 0.022, -Math.PI / 2, { shade: 0.95 }); column('foePouch', [[0.7, 0.097, 0.108, cx, -0.004, 0.8], [0.704, 0.101, 0.112, cx, -0.004, 1], [0.73, 0.102, 0.113, cx, -0.004, 1], [0.734, 0.098, 0.109, cx, -0.004, 0.8]], 12, { sub: 1 }); }      // holster and its strap
     if (O === 2) column('foeLeather', [[0.4, 0.062, 0.076, cx, 0, 0.8], [0.41, 0.071, 0.085, cx, 0, 1.15], [0.45, 0.073, 0.091, cx, 0.002, 1.25], [0.495, 0.074, 0.086, cx, 0, 1.15], [0.505, 0.066, 0.078, cx, 0, 0.8]], 12, { sub: 1 });      // knee pads
-    const boot = O === 2 ? 'foeBootTan' : 'foeBoot'; tool.W = () => [[b + 3, 1]];
+    const boot = O === 2 ? 'foeBootTan' : 'foeBoot'; tool.W = p => { const q = ease((0.15 - p.y) / 0.09); return [[b + 3, 1 - q], [BONE.foot(k), q]]; };      // the boot bends at the ankle
     column(boot, [[0.055, 0.041, 0.052, cx, -0.004, 0.8], [0.09, 0.043, 0.054, cx, -0.006, 0.95], [0.14, 0.046, 0.055, cx, -0.01, 1], [0.215, 0.053, 0.06, cx, -0.01, 1.05], [0.24, 0.057, 0.063, cx, -0.01, 1.1], [0.243, 0.044, 0.05, cx, -0.01, 0.6]], 12, { sub: 1, push: (a, y) => 0.0018 * Math.sin(y * 130 + a * 2) });
     const shoe = [[-0.07, 0.02, 0.022, 0.9], [-0.062, 0.034, 0.036], [-0.02, 0.042, 0.047], [0.03, 0.045, 0.046], [0.075, 0.049, 0.034], [0.115, 0.051, 0.027, 1.08], [0.15, 0.045, 0.022, 1.1], [0.172, 0.026, 0.013, 1.05]], tall = between3(shoe); along(boot, { at: q => ({ p: V(cx + s * q * 0.06, 0.016 + tall(q)[2], q), d: Z, x: X, y: Y }) }, shoe, 10, { sub: 1, cap0: true, cap1: true, square: 0.9 });
     net('foeSole', 14, 3, (u, v, i, j) => { const a = (u - 0.5) * TAU, z = 0.052 + Math.cos(a) * 0.127, w = 0.05 - 0.014 * hill(z - 0.02, 0.045) - 0.006 * clamp((0.0 - z) * 20), k = [0.95, 1, 1, 0.9][j]; return { p: V(cx + s * z * 0.06 + pow(Math.sin(a), 0.8) * w * k, [-0.002, 0.004, 0.024, 0.029][j] + 0.004 * hill(z - 0.18, 0.05), 0.052 + (z - 0.052) * k), uv: [u * 0.5, j * 0.02], s: [0.5, 0.8, 1, 0.8][j] }; }, { cap0: 0.4, cap1: 0.8 });

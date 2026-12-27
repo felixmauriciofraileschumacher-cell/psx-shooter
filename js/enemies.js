@@ -12,6 +12,7 @@ const FOE = {
   dark: 0.3, lit: 0.6, darkNear: [2, 5],      // how fast you are noticed in full darkness (1 = no difference), the light that counts as fully lit, and the distances in metres between which darkness starts to help
   lookFor: 12,
   stroll: 1.1, hunt: 2.1, rush: 2.9, hunters: 2, holdOff: [0.8, 2.5], search: [3, 6],   // speeds, how many come at once, pauses
+  gain: 4.5, slow: 6,                          // m/s that they gain or lose per second when they start or stop
   hearSprint: 8, hearStep: 6, hearSlow: 3.5, hearCrouch: 1.5, hearDoor: 5, hearAK: 25, wall: 0.65,
 };
 const life = { health: 100, over: null, time: 0, events: [], walked: 0 };
@@ -23,7 +24,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function resetFoe(t) {
   [t.x, t.y, t.z] = t.home;
-  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, raise: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, walked: 0, stuck: 0, repath: 0 });
+  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, raise: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, rise: 0, dip: 0, fore: 0, stuck: 0, repath: 0 });
 }
 // put everyone in place. With no number given, picks a random layout, never the same one twice running.
 function useLayout(n) {
@@ -104,7 +105,10 @@ function walkTo(t, goal, speed, dt) {
     else if ([0.15, 0.3, 0.45, 0.6, 0.75, 0.9].every(s => leafGap(k, t.x + dx / d * s, t.z + dz / d * s).dist > LEAF.foe + LEAF.half)) continue;      // already clear
     return wait(3);
   }
-  const step = Math.min(d, speed * dt), nx = t.x + dx / d * step, nz = t.z + dz / d * step;
+  // speed up gradually, slow down before the end, and don't run off sideways while still turning around
+  let left = d; for (let i = 1; i < t.path.length && left < 1; i++) left += Math.hypot(t.path[i].x - t.path[i - 1].x, t.path[i].z - t.path[i - 1].z);
+  const want = Math.min(speed, 0.25 + Math.sqrt(2 * FOE.slow * 0.7 * Math.max(0, left - 0.08))) * (0.7 + 0.3 * Math.cos(wrap(Math.atan2(dx, dz) - t.rot))); t.pace = want > t.pace ? Math.min(want, t.pace + FOE.gain * dt) : Math.max(want, t.pace - FOE.slow * dt);
+  const step = Math.min(d, t.pace * dt), nx = t.x + dx / d * step, nz = t.z + dz / d * step;
   // a door that is still moving: don't walk into it
   if (leaves(t.y + 0.4, t.y + 1.7).some(k => { if (k.swing === (k.open ? 1 : 0)) return false; const g = leafGap(k, nx, nz).dist; return g < LEAF.foe + LEAF.half && g < leafGap(k, t.x, t.z).dist; })) { wait(1.5); return false; }      // after a while: look for another way
   // a door that stands still is solid too: walk around it
@@ -114,9 +118,17 @@ function walkTo(t, goal, speed, dt) {
   if (t.y - NAV.floorAt(nx, nz, t.y) > 0.5) { t.path = t.goal = null; t.trim = 1; return false; }      // never step off an edge: look for the way again, without shortcuts
   if (blocked && t.stuck < 1.2) { t.stuck += dt; return false; }      // wait for the other one, then squeeze past
   if (!blocked) t.stuck = Math.max(0, t.stuck - dt);
-  t.x = nx; t.z = nz; t.y = NAV.floorAt(nx, nz, t.y); t.heading = Math.atan2(dx, dz); t.moving = speed; t.walked += step;
-  if (t.walked > 0.75) { t.walked = 0; life.events.push({ type: 'step', from: t, speed }); }
+  t.x = nx; t.z = nz; t.y = NAV.floorAt(nx, nz, t.y); t.heading = Math.atan2(dx, dz); t.moving = Math.max(0.05, t.pace);
   return false;
+}
+// nobody stops dead: one or two more steps, unless something is in the way
+function runOut(t, dt) {
+  t.pace = Math.max(0, t.pace - FOE.slow * dt); const step = t.pace * dt, nx = t.x + Math.sin(t.heading) * step, nz = t.z + Math.cos(t.heading) * step; if (t.pace < 0.05) { t.pace = 0; return; }
+  const y = NAV.floorAt(nx, nz, t.y), nearer = (x, z) => Math.hypot(x - nx, z - nz) < 0.6 && Math.hypot(x - nx, z - nz) < Math.hypot(x - t.x, z - t.z);
+  if (Math.abs(y - t.y) > 0.36 || y - NAV.floorAt(nx, nz, y, 0.16) > 0.3 || !NAV.clear(nx, nz, y) || targets.some(o => o !== t && !o.down && Math.abs(o.y - t.y) < 1 && nearer(o.x, o.z)) || Math.abs(player.y - t.y) < 1 && nearer(player.x, player.z)
+    || leaves(t.y, t.y + 1.75).some(k => { const g = leafGap(k, nx, nz).dist; return g < LEAF.foe + LEAF.half + 0.02 && g < leafGap(k, t.x, t.z).dist; })
+    || LEVEL.doors.some(k => { if (!k.slide) return false; const b = doorBox(k); return nx > b.x0 - 0.3 && nx < b.x1 + 0.3 && nz > b.z0 - 0.3 && nz < b.z1 + 0.3 && t.y < b.y1 && t.y + 1.7 > b.y0; })) { t.pace = 0; return; }
+  t.x = nx; t.z = nz; t.y = y; t.moving = t.pace;
 }
 function startFight(t, react) { t.state = 'fight'; t.path = t.goal = null; t.wary = true; t.since = 0; t.wait = between(react); t.shots = 0; t.spot = chest(); }
 function foeHit(t) { if (foesOff) return; if (!t.down && t.state !== 'fight') startFight(t, FOE.react); t.shots = 0; t.wait = Math.max(t.wait, FOE.flinch); }
@@ -154,7 +166,7 @@ function updateFoes(dt) {
 
   for (const t of targets) {
     if (t.down) continue;
-    if (foesOff) { Object.assign(t, { state: 'guard', path: null, goal: null, moving: 0, notice: 0, seen: false, wary: false, shots: 0, hold: 0, shoved: 0 }); t.raise -= t.raise * Math.min(1, 7 * dt); t.pitch -= t.pitch * Math.min(1, 10 * dt); continue; }
+    if (foesOff) { Object.assign(t, { state: 'guard', path: null, goal: null, moving: 0, pace: 0, notice: 0, seen: false, wary: false, shots: 0, hold: 0, shoved: 0 }); t.raise -= t.raise * Math.min(1, 7 * dt); t.pitch -= t.pitch * Math.min(1, 10 * dt); continue; }
     t.think -= dt; t.since += dt; t.phase += dt;
     if (t.think <= 0) {                                 // look around 20 times a second
       t.think += 0.05; const part = visiblePart(t), was = t.seen; t.seen = !!part;
@@ -182,6 +194,7 @@ function updateFoes(dt) {
       else if (walkTo(t, [t.spot[0], t.spot[1] - 1.3, t.spot[2]], t.fresh ? FOE.rush : FOE.hunt, dt)) { t.hold = between(FOE.search); t.phase = 0; t.fresh = false; t.search = t.rot; }
     }
     else if (t.state === 'order') followOrders(t, dt);
+    if (!t.moving && t.pace) runOut(t, dt);
     // turn towards whatever matters
     let aim = t.base + Math.sin(t.phase * 0.5) * 0.4, up = 0;
     if (t.moving) aim = t.heading;

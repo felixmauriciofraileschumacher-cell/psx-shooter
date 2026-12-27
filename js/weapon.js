@@ -51,10 +51,10 @@ function selectGun(name) {
 const otherGun = () => (gun.next || gun.which) === 'rifle' ? 'pistol' : 'rifle';
 const targets = LEVEL.layouts[0].map(() => ({}));      // placed by useLayout in enemies.js
 const LEGS = 0.75;      // damage of a leg hit compared with the body
-const BODY = [
-  { part: 'legs', x0: -0.2, x1: 0.2, y0: 0, y1: 0.85, z0: -0.12, z1: 0.12 },
-  { part: 'body', x0: -0.25, x1: 0.25, y0: 0.85, y1: 1.45, z0: -0.14, z1: 0.14 },
-  { part: 'head', x0: -0.11, x1: 0.11, y0: 1.45, y1: 1.75, z0: -0.12, z1: 0.12 },
+const BODY = [      // lean: how much of leaning forward this part follows, see js/bodies.js
+  { part: 'legs', lean: 0, x0: -0.2, x1: 0.2, y0: 0, y1: 0.85, z0: -0.12, z1: 0.12 },
+  { part: 'body', lean: 0.5, x0: -0.25, x1: 0.25, y0: 0.85, y1: 1.45, z0: -0.14, z1: 0.14 },
+  { part: 'head', lean: 1, x0: -0.11, x1: 0.11, y0: 1.45, y1: 1.75, z0: -0.12, z1: 0.12 },
 ];
 
 // distance along a ray to a box, or null. o = origin, d = direction, both [x, y, z]
@@ -83,7 +83,7 @@ function shootRay(o, d, houseOnly, skip) {      // skip: a door to ignore, becau
     if (k.slide) { see(rayBox(o, d, doorBox(k)), { kind: 'door', door: k }); continue; }
     see(rayTurned(o, d, k.axis === 'x' ? k.from : k.at, k.y, k.axis === 'x' ? k.at : k.from, doorAngle(k), leaf), { kind: 'door', door: k });
   }
-  if (!houseOnly) for (const t of targets) if (!t.down) for (const b of BODY) see(rayTurned(o, d, t.x, t.y, t.z, t.rot, b), { kind: 'target', target: t, part: b.part });
+  if (!houseOnly) for (const t of targets) if (!t.down) for (const b of BODY) { const lean = (t.fore || 0) * b.lean; see(rayTurned(o, d, t.x + Math.sin(t.rot) * lean, t.y + (t.rise || 0) + (b.lean ? t.dip || 0 : 0), t.z + Math.cos(t.rot) * lean, t.rot, b), { kind: 'target', target: t, part: b.part }); }
   best.p = [0, 1, 2].map(i => o[i] + d[i] * best.t);
   return best;
 }

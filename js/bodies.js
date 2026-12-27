@@ -32,7 +32,7 @@ function makeBodies(scene, art, blood) {
     const m = t.mesh = new THREE.Group(); m.rotation.order = 'YXZ'; scene.add(m);
     t.body = { ...makePerson(m, art, i % 3, i % 2), stride: 0, dead: 0, fall: null, drop: null, jolt: 0, time: i * 1.7 };
   });
-  const bend = (leg, a, b) => { leg.thigh.rotation.x = -a; leg.shin.rotation.x = b; };     // a: knee forward, b: heel back
+  const bend = (leg, a, b) => { leg.thigh.rotation.set(-a, 0, 0); leg.shin.rotation.set(b, 0, 0); };     // a: knee forward, b: heel back
 
   function dropRifle(t) {
     const b = t.body, g = b.rifle; scene.updateMatrixWorld(true); scene.attach(g);
@@ -57,14 +57,15 @@ function makeBodies(scene, art, blood) {
   }
   function reset(t) {
     const b = t.body; b.arms.add(b.rifle); b.rifle.position.set(...GUN_AT); b.rifle.rotation.set(0, 0, 0); b.dead = b.jolt = 0; b.bleed = false; b.fall = b.drop = null;
-    for (const g of [b.torso, b.head, b.armL, b.armR, b.arms]) g.rotation.set(0, 0, 0); b.hips.position.y = HIP; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
+    for (const g of [b.hips, b.torso, b.head, b.armL, b.armR, b.arms, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])]) g.rotation.set(0, 0, 0); b.hips.position.set(0, HIP, 0); b.gait = null; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
   }
   function pose(t, dt) {
-    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.way = makeWay(t, b.fall); b.lie = Math.random(); b.from = b.arms.rotation.x; dropRifle(t); }
+    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.way = makeWay(t, b.fall); b.lie = Math.random(); b.from = b.arms.rotation.x; b.last = [b.hips, b.torso, b.head, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])].map(g => [g, g.quaternion.clone()]); b.hipAt = b.hips.position.clone(); b.rise = t.rise || 0; dropRifle(t); }
     const was = b.dead, total = t.hurt.part === 'head' ? BODY_FALL.headTime : BODY_FALL.time; b.dead += dt;
     const k = b.dead / total; if (was / total < BODY_FALL.land && k >= BODY_FALL.land) { life.events.push({ type: 'thud', from: t }); b.bleed = true; }
     if (b.bleed && k >= 1.1) { b.bleed = false; m.updateMatrixWorld(true); blood.pool(t); }
     const slump = b.fall === 'slump', buckle = clamp(k / 0.75) ** 1.7, topple = clamp((k - 0.08) / 0.92) ** 2.8, limp = smooth((k - 0.1) / 0.7), after = Math.max(0, k - 1), bounce = Math.exp(-after * 9) * Math.sin(after * 16) * 0.05;
+    b.hips.rotation.set(0, 0, 0); b.hips.position.x = 0; b.torso.rotation.z = b.head.rotation.y = 0; b.legs.forEach(l => l.foot.rotation.set(0.45 * limp, 0, 0));
     // the knees give way first, then straighten a little as the body lies down
     const knee = slump ? 1.35 * buckle : 1.0 * buckle * (1 - 0.65 * topple), extra = [0.25 + b.lie * 0.4, -0.15 + b.lie * 0.2];
     b.legs.forEach((l, i) => bend(l, Math.max(0, knee + (b.fall === 'front' ? -knee * topple : extra[i] * limp)), 2 * knee * (b.fall === 'front' ? 1 - 0.7 * topple : 1) + Math.max(0, extra[i]) * limp));
@@ -80,6 +81,7 @@ function makeBodies(scene, art, blood) {
     b.armL.rotation.y = -(b.fall === 'back' ? 1.55 : 0.35) * limp; b.armR.rotation.y = (b.fall === 'back' ? 1.5 : 0.5) * limp;
     if (side) { b.armL.rotation.y = b.fall === 'left' ? 0 : -0.3 * limp; b.armR.rotation.y = b.fall === 'right' ? 0 : 0.3 * limp; b.torso.rotation.y *= 0.4; }
     if (b.fall === 'back') { b.arms.rotation.x = b.from * (1 - limp); b.armL.rotation.z = 1.5 * limp; b.armR.rotation.z = -1.5 * limp; }     // palms flat
+    const from = smooth(k / 0.35); if (from < 1) { for (const [g, q] of b.last) { const to = g.quaternion.clone(); g.quaternion.slerpQuaternions(q, to, from); } b.hips.position.lerp(b.hipAt, 1 - from); m.position.y += b.rise * (1 - from); }      // out of the step they were in
   }
   return {
     update(dt) {
@@ -87,13 +89,13 @@ function makeBodies(scene, art, blood) {
         const b = t.body, m = t.mesh; if (t.backup) m.visible = !t.absent; if (t.absent) { if (b.fall) reset(t); continue; }
         if (t.down) { if (b.dead < 3) pose(t, dt); moveRifle(t, dt); continue; }
         if (b.fall) reset(t);
-        m.position.set(t.x, t.y, t.z); m.rotation.set(0, t.rot, 0);
-        b.stride += t.moving * 4.2 * dt; const sw = t.moving ? Math.sin(b.stride) : 0, on = t.moving ? 1 : 0, ease = 1 - Math.exp(-14 * dt);
-        b.legs.forEach((l, i) => { const s = i ? -sw : sw, c = Math.cos(b.stride) * (i ? -1 : 1); const ready = (1 - on) * t.raise, step = i ? 0.3 : -0.2; l.thigh.rotation.x += (-s * 0.5 - ready * (step + 0.12) - l.thigh.rotation.x) * ease; l.shin.rotation.x += (on * Math.max(0, c) * 0.8 + ready * 0.3 - l.shin.rotation.x) * ease; });      // in a fight they stand with one foot forward
-        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012; b.hips.position.y = HIP - on * 0.025 * (1 - Math.abs(Math.cos(b.stride))) - (1 - on) * t.raise * 0.035;
-        if (t.jolt) { b.jolt = 1; t.jolt = false; } b.jolt *= Math.exp(-7 * dt);
-        b.torso.rotation.x = on * 0.06 + t.raise * 0.09 + breath - b.jolt * 0.28; b.torso.rotation.y = on * sw * 0.07 + b.jolt * 0.3; b.head.rotation.x = b.jolt * 0.35 - t.raise * 0.06; b.head.rotation.z = -t.raise * 0.14; b.head.rotation.y = (1 - t.raise) * Math.sin(b.time * 0.6) * 0.3;
-        b.arms.rotation.x = 0.75 * (1 - t.raise) - t.pitch * t.raise - t.raise * 0.09 + b.jolt * 0.35;
+        const w = walkBody(t, dt), { on } = w; m.position.set(t.x, t.y + t.rise, t.z); m.rotation.set(0, t.rot, 0);      // js/gait.js: legs and hips
+        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012, loose = 1 - t.raise * 0.75, look = (1 - t.raise) * Math.sin(b.time * 0.6) * 0.3;
+        if (t.jolt) { b.jolt = 1; t.jolt = false; } b.jolt *= Math.exp(-7 * dt); b.beat = (b.beat || 0) + (w.beat - (b.beat || 0)) * (1 - Math.exp(-14 * dt));
+        // the shoulders turn against the hips, and the head stays level. With the rifle up all of this is much less, so it keeps pointing the right way
+        b.torso.rotation.set(w.lean + t.raise * 0.09 + breath - b.jolt * 0.28, -w.yaw * (1 + 0.75 * on * loose) + b.jolt * 0.3, -w.roll * 0.9); t.dip = b.hips.position.y - HIP; t.fore = Math.sin(b.torso.rotation.x) * 0.62;      // where the head and body can be hit
+        b.head.rotation.set(b.jolt * 0.35 - t.raise * 0.06 - w.lean * 0.7, look + w.yaw * 0.75 * on * loose, -t.raise * 0.14);
+        b.arms.rotation.x = 0.75 * (1 - t.raise) - t.pitch * t.raise - t.raise * 0.09 - w.lean * t.raise + b.jolt * 0.35 - b.beat * 0.22 * loose;      // the rifle dips a little with every step
       }
     },
   };
