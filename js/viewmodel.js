@@ -40,7 +40,7 @@ const PRESS = { hold: 0.07, down: 0.034, back: 0.2, aimed: 0.35 };
 const RECOIL = { back: [0.042, 0.036], rise: [0.002, 0.013], tip: [0.014, 0.116], pistolTip: [0.11, 0.13], cant: 0.04, twist: 2.4, swing: 3.8, calm: 11 };
 // where each weapon sits: from the hip and while aiming. kick: how hard it jumps on screen
 // The left hand during a rifle reload. Each line: moment (0 to 1), where the middle of the grip is, how the arm is turned (radians), what the fingers do. null = on the handguard.
-const GRIPS = { guard: { fingers: [0, 0, 0], thumb: [0, 0, 0] }, open: { fingers: [-38, -22, -12], thumb: [-14, -26, -14] }, mag: { fingers: [33, -14, 9], thumb: [-14, -6, -1] }, flat: { fingers: [-52, -36, -18], thumb: [-8, -14, -8] }, pinch: { fingers: [38, 2, 20], thumb: [-6, 2, 6] }, hold: { fingers: [-34, -34, -22], thumb: [-10, -8, -4] } };      // pinch: around the pistol's small magazine, hold: flat under the documents
+const GRIPS = { guard: { fingers: [0, 0, 0], thumb: [0, 0, 0] }, open: { fingers: [-38, -22, -12], thumb: [-14, -26, -14] }, mag: { fingers: [33, -14, 9], thumb: [-14, -6, -1] }, flat: { fingers: [-52, -36, -18], thumb: [-8, -14, -8] }, pinch: { fingers: [38, 2, 20], thumb: [-6, 2, 6] } };      // pinch: around the pistol's small magazine
 const RELOAD = [
   [0, null, null, 'guard'], [0.08, [-0.012, 0, 0.004], [0, 0, 0], 'open'], [0.21, [-0.032, -0.198, -0.049], [1.265, 0.202, 0.148], 'open'], [0.26, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'], [0.29, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'],
   [0.42, [-0.036, -0.448, -0.007], [1.265, 0.202, 0.148], 'mag'], [0.47, [-0.036, -0.448, -0.007], [1.265, 0.202, 0.148], 'mag'], [0.61, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'], [0.65, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'],
@@ -59,11 +59,6 @@ const PUSH = { time: 0.6, there: 0.27, back: 0.5, rifle: { move: [-0.026, -0.004
 // view: [nod back when hit from the front, turn, tilt when hit from the side] in radians. gun: back, side: metres; nose, turn, roll: radians. aimed: how much is left while aiming, scope: the same through the magnified scope. legs: a leg hit jerks less, but you sag: metres per second.
 // behind: the gun moves less when you are hit from behind, or you would see the end of the stock. shake: how far the gun trembles in radians, settle: seconds until your grip is firm again. most: the limit when several shots land together
 const HIT = { view: [0.03, 0.016, 0.05], gun: { back: 0.03, side: 0.024, nose: 0.085, turn: 0.07, roll: 0.1 }, aimed: 0.3, scope: 0.12, legs: 0.6, sag: 0.55, behind: 0.4, shake: 0.016, settle: 1.3, most: 1.4 };
-// The left hand in the world: it takes the documents (not used for doors, gates or the night vision goggles, user's choice). Only looks: it never waits for anything and nothing waits for it. As soon as you shoot, aim, reload or switch, it goes back to the gun; while your hands are busy it stays there.
-// ways: how the hand is turned: [where the fingers point, where the palm faces], x to the right, y up, z towards you. time: seconds. keys: [share of the time, middle of the palm in metres from your eye, way, fingers as in GRIPS]; it starts and ends at the gun.
-// rest: where the hand comes from with the pistol, below the screen. back: seconds to let go when interrupted. tilt: how the rifle tips while one hand holds it: [nose, roll]. paper: the folder in your hand: [place next to the palm], [turned], from and to: share of the time
-const REACH = { ways: { grab: [[0.35, 0.02, -0.94], [0.45, 0.85, 0]] }, rest: [-0.2, -0.36, -0.2], back: 0.12, tilt: [-0.05, 0.07],
-  docs: { time: 0.95, keys: [[0.24, [-0.08, -0.125, -0.42], 'grab', 'open'], [0.36, [-0.065, -0.115, -0.44], 'grab', 'hold'], [0.66, [-0.13, -0.34, -0.26], 'grab', 'hold']], paper: { at: [0.048, 0.03, -0.05], turn: [0.3, 0.3, 0.1], from: 0.27, to: 0.66 } } };
 const LIFT = { nose: 0.22, roll: 0.4, x: 0, y: -0.025, z: 0 };      // how the rifle tips while reloading. The magazine swap stays below the screen, by choice
 // Bumps during a rifle reload, each at its moment (0 to 1), in time with the sounds. last: only when the gun was empty, up: the gun moves up (or down), tip: muzzle up, roll: twist, view: how much the camera nods along.
 const BUMPS = [
@@ -144,7 +139,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
 
   // Looking at the magazine, t from 0 to 1: the hand grips it as in a reload, pulls it down and brings it in front of you, then all of that backwards
-  const lookP = [new THREE.Vector3(), new THREE.Vector3()], lookM = new THREE.Matrix4(), lookH = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), from = new THREE.Vector3(), to = new THREE.Vector3(), turned = new THREE.Quaternion(), none = new THREE.Quaternion();
+  const lookM = new THREE.Matrix4(), lookH = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), from = new THREE.Vector3(), to = new THREE.Vector3(), turned = new THREE.Quaternion(), none = new THREE.Quaternion();
   const part = (t, a, b, c, d) => { const e = (x, y) => { const v = Math.max(0, Math.min(1, (t - x) / (y - x))); return v * v * (3 - 2 * v); }; return e(a, b) - e(c, d); };
   function lookLeft(t) {
     moveLeft(0.275 * (Math.min(1, t / 0.17) - Math.max(0, (t - 0.88) / 0.12))); const down = part(t, 0.17, 0.27, 0.78, 0.87), s = part(t, 0.22, CHECK.from, CHECK.to, 0.82); if (!down && !s) return;
@@ -156,27 +151,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     lookH.premultiply(new THREE.Matrix4().makeTranslation(...L.slide.map(v => v * s))).premultiply(lookM).decompose(left.position, left.quaternion, lp);
   }
 
-  // The left hand reaches out into the world, see REACH. Worked out as seen from your eye, then turned into the space of the gun, so the hand stays put while the gun sways
-  const folder = new THREE.Group(); { const add = (c, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c)); m.position.set(x, y, z); folder.add(m); }; add(0x8a6a30, 0.15, 0.014, 0.21, 0, 0, 0); add(0xa09c90, 0.13, 0.004, 0.18, 0.006, 0.009, 0.003); add(0x949084, 0.105, 0.003, 0.15, 0.03, 0.0125, 0.03); } folder.visible = false; root.add(folder);
-  // the open hand in the rifle's own space: fingers, palm, and the third direction
-  const frame = (d, n) => { const D = new THREE.Vector3(...d).normalize(), N = new THREE.Vector3(...n); N.addScaledVector(D, -N.dot(D)).normalize(); return new THREE.Matrix4().makeBasis(D, N, D.clone().cross(N)); }, handBack = frame([0.724, -0.152, -0.673], [0.154, 0.987, -0.057]).transpose();
-  const waysTo = Object.fromEntries(Object.entries(REACH.ways).map(([k, [d, n]]) => [k, new THREE.Quaternion().setFromRotationMatrix(frame(d, n).multiply(handBack))]));
-  let reach = null; const palm = { p: new THREE.Vector3(), q: new THREE.Quaternion(), f: null }, gunP = new THREE.Vector3(), gunQ = new THREE.Quaternion(), rootInv = new THREE.Matrix4(), handM = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
-  const angles = name => [0, 1, 2, 3, 4].map(i => bent(name, i)), blend = (a, b, s) => a.map((l, i) => l.map((v, k) => v + (b[i][k] - v) * s));
   const busy = () => gun.reloading || gun.checking || gun.next || gun.low > 0.3 || life.over === 'lost' || gun.aim > 0.3;
-  function reachOut(kind) { if (busy()) return; reach = { ...REACH[kind], kind, t: 0, hold: 1, cut: false, from: reach && palm.f ? { p: palm.p.clone(), q: palm.q.clone(), f: palm.f } : null }; }
-  function reaching(dt, small) {
-    folder.visible = false; if (!reach) return 0; const R = reach; R.t += dt / R.time; if (busy() || pullT > 0) R.cut = true; if (R.cut) R.hold -= dt / REACH.back; if (R.t >= 1 || R.hold <= 0) { reach = null; if (small) lend(false); else if (!gun.reloading && !gun.checking && !gun.next) moveLeft(0); return 0; }
-    const ease = v => v * v * (3 - 2 * v); root.updateMatrix(); rootInv.copy(root.matrix).invert();
-    // where the hand would be without all this: at the gun, or below the screen with the pistol
-    if (small) { gunP.set(...REACH.rest); gunQ.copy(waysTo[R.keys[0][2]]); lend(true); } else { left.updateMatrix(); handM.multiplyMatrices(root.matrix, left.matrix); gunQ.setFromRotationMatrix(handM); gunP.copy(rifle.grip).applyMatrix4(handM); }
-    const home = { p: gunP, q: gunQ, f: angles('guard') }, at = i => i < 0 ? R.from || home : i >= R.keys.length ? home : { p: lookP[i % 2].set(...R.keys[i][1]), q: waysTo[R.keys[i][2]], f: angles(R.keys[i][3]) }, when = i => i < 0 ? 0 : i >= R.keys.length ? 1 : R.keys[i][0];
-    let i = -1; while (i < R.keys.length - 1 && R.t >= when(i + 1)) i++; const A = at(i), B = at(i + 1), e = ease(Math.min(1, (R.t - when(i)) / (when(i + 1) - when(i)))), h = ease(Math.max(0, R.hold));
-    palm.p.copy(A.p).lerp(B.p, e); palm.q.copy(A.q).slerp(B.q, e); palm.f = blend(A.f, B.f, e); if (R.cut) { palm.p.lerp(gunP, 1 - h); palm.q.slerp(gunQ, 1 - h); }
-    handM.compose(palm.p, palm.q, unit).premultiply(rootInv).decompose(left.position, left.quaternion, lp); left.position.sub(lp.copy(rifle.grip).applyQuaternion(left.quaternion)); if (!R.cut || !gun.reloading) rifle.pose({ fingers: palm.f.slice(0, 4), thumb: palm.f[4] });
-    if (R.paper && R.t > R.paper.from && R.t < R.paper.to && !R.cut) { folder.visible = true; handM.compose(lp.set(...R.paper.at).add(palm.p), gunQ.setFromEuler(new THREE.Euler(...R.paper.turn)), unit).premultiply(rootInv).decompose(folder.position, folder.quaternion, lp); }
-    return h * Math.min(1, R.t / 0.15, (1 - R.t) / 0.25);
-  }
 
   // The same for the pistol: the magazine drops out of the grip below the screen, where the left hand takes it
   const PMAG = { middle: P(757, 590), top: P(705, 420) }, placed = new THREE.Matrix4(), shift = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -356,7 +331,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   const turnX = spring(85, 10.5), turnY = spring(95, 12), pushX = spring(75, 9.5), pushZ = spring(80, 11), strafe = spring(52, 8.5), twist = spring(260, 22), jerk = spring(260, 22), stride = spring(120, 21), flip = spring(210, 19), press = spring(190, 20), bumpY = spring(330, 15), bumpX = spring(330, 15), bumpZ = spring(280, 14), dipY = spring(95, 14), dipX = spring(75, 12), dipZ = spring(60, 10), dipTurn = spring(50, 9.5), landY = spring(230, 21), landX = spring(170, 17), landZ = spring(130, 15), trail = spring(90, 15), swingX = spring(SWING.pull, SWING.calm), swingY = spring(SWING.pull * 1.2, SWING.calm * 1.2), hitF = spring(260, 20), hitS = spring(260, 20), gunF = spring(150, 14), gunS = spring(150, 14), seatZ = spring(300, 21), seatR = spring(260, 19), duckS = spring(85, 11), leanS = spring(80, 10), sinkY = spring(150, 19), sinkX = spring(150, 19), joltX = spring(1300, 36), joltY = spring(1300, 36), view = { x: 0, y: 0, roll: 0, shake: 0, pitch: 0, yaw: 0 }; let clock = 0, avX = 0, avZ = 0;
   let lightAt = null, lightT = 0, bright = 1, warmth = 1, day = 1, inSun = false; const daySun = new THREE.Color(); const warmSun = new THREE.Color(0xffc090), coolSun = new THREE.Color(0xc4c8d4);
   let stepRoll = 0, wasT = 0, lensOn = 0; const lensAt = new THREE.Vector3();
-  let hitT = 9, doorT = 9, pushed = 0, doorRoll = 0, reachW = 0, lowRoll = 0, lowWas = 0, off = 0, pullT = 0, aimWas = 0, runWas = 0, rising = 1, tired = 0, lung = 0, deep = 1, deepNow = 1, floorY = player.y, climb = 0, falling = 0; const outOf = (list, small) => list[player.crouched ? 2 : player.sprinting ? 1 : 0] * (small || 1);
+  let hitT = 9, doorT = 9, pushed = 0, doorRoll = 0, lowRoll = 0, lowWas = 0, off = 0, pullT = 0, aimWas = 0, runWas = 0, rising = 1, tired = 0, lung = 0, deep = 1, deepNow = 1, floorY = player.y, climb = 0, falling = 0; const outOf = (list, small) => list[player.crouched ? 2 : player.sprinting ? 1 : 0] * (small || 1);
   function gotHit({ from, part }) {
     const a = Math.atan2(from.x - player.x, -(from.z - player.z)) + player.yaw, k = part === 'legs' ? HIT.legs : 1; hitT = 0; if (part === 'legs') { sinkY.v -= HIT.sag; landY.v -= HIT.sag * 0.4; }
     for (const [f, s, speed] of [[hitF, hitS, 33], [gunF, gunS, 25]]) { f.v += Math.cos(a) * speed * k; s.v += Math.sin(a) * speed * k; const m = Math.hypot(f.v, s.v) / speed / HIT.most; if (m > 1) { f.v /= m; s.v /= m; } }      // a speed of about twice the stiffness gives a jerk of 1
@@ -366,7 +341,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     wake() { if (endSuccess) { endSuccess(); endSuccess = null; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!out) { out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(limiter(ac)); } amb = amb || makeAmbience(ac, out); chopper = chopper || makeHawkSound(ac, out); bangs = bangs || makeHits(ac, out); own = own || makeOwnSounds(ac, out, bangs.maker); own.silence(); loadVoices(ac); } catch { /* no sound */ } },
     update(dt) {
       for (const e of gun.events.splice(0)) {
-        sounds[e.type === 'shot' && gun.which === 'pistol' ? 'pistol' : e.type](e); if (e.type === 'mode') flipT = FLIP.hold; if (e.type === 'door' && e.d.open && !busy()) doorT = 0; if (e.type === 'docs') reachOut('docs'); if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.2 : 1; landY.v -= PUSH.bop * k; } if (e.type === 'checked') { bumpY.v += 0.3; bumpX.v += 1.1; bumpZ.v -= 0.6; joltX.v += 0.2; } if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.6 : 1; joltX.v += BREAK.jolt * k; joltY.v += BREAK.jolt * k * (Math.random() < 0.5 ? -0.6 : 0.6); bumpZ.v += BREAK.shove * k; bumpX.v += BREAK.shove * 0.6 * k * (Math.random() - 0.5); } if (e.type !== 'shot') continue;
+        sounds[e.type === 'shot' && gun.which === 'pistol' ? 'pistol' : e.type](e); if (e.type === 'mode') flipT = FLIP.hold; if (e.type === 'door' && e.d.open && !busy()) doorT = 0; if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.2 : 1; landY.v -= PUSH.bop * k; } if (e.type === 'checked') { bumpY.v += 0.3; bumpX.v += 1.1; bumpZ.v -= 0.6; joltX.v += 0.2; } if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.6 : 1; joltX.v += BREAK.jolt * k; joltY.v += BREAK.jolt * k * (Math.random() < 0.5 ? -0.6 : 0.6); bumpZ.v += BREAK.shove * k; bumpX.v += BREAK.shove * 0.6 * k * (Math.random() - 0.5); } if (e.type !== 'shot') continue;
         kick = 1; pullT = TRIGGER.hold; off = 0; const hard = SHAKE.shot.jolt * (1 - (1 - SHAKE.shot.aimed) * gun.aim); joltX.v += hard * (0.7 + Math.random() * 0.5); joltY.v += hard * (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4); twist.v += (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random()) * RECOIL.twist; jerk.v += (Math.random() - 0.5) * RECOIL.swing; shotSmoke(); flashT = 0.03; flash.rotation.z = Math.random() * 3; impact(e.hit, e.dir, true); if (bangs) bangs.brass(gun.which === 'pistol');
         if (gun.which === 'pistol') { slideT = 0; ownT = 0.045; if (akT <= 0) akLight.position.set(head.x - Math.sin(player.yaw) * 0.8, head.y - 0.05, head.z - Math.cos(player.yaw) * 0.8); }
         bit(root, brass, [0.005, 0.005, 0.018], [0.018, hold.bore + 0.004, hold.port], [0.9 + Math.random() * 0.4, 0.5 + Math.random() * 0.3, 0.25], 0.4);
@@ -399,7 +374,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
       if (gun.aim >= 0.98 && aimWas < 0.98) { seatZ.v += RAISE.seat.z; seatR.v += RAISE.seat.roll; } if (gun.run < 0.08 && runWas >= 0.08) { landY.v -= RAISE.ready; landX.v -= RAISE.ready * 1.5; } aimWas = gun.aim; runWas = gun.run;
       const duck = player.duck * player.duck * (3 - 2 * player.duck), late = duck - duckS.to(duck, dt), tilt2 = leanS.to(player.lean, dt), K = RAISE.crouch;
       root.position.x += A.x * arc + (K.x * duck + RAISE.lean.x * tilt2) * hip; root.position.y += A.y * arc + (K.y * duck + RAISE.duck.y * late) * hip; root.position.z += A.z * arc + K.z * duck * hip + seatZ.to(0, dt); root.rotation.x += A.nose * arc + RAISE.duck.nose * late * hip;
-      if (!(gun.which === 'pistol')) root.rotation.x += REACH.tilt[0] * reachW * hip; const poseRoll = REACH.tilt[1] * reachW * hip * (gun.which === 'pistol' ? 0 : 1) + A.roll * arc + (K.roll * duck + RAISE.lean.roll * tilt2) * hip + seatR.to(0, dt);
+      const poseRoll = A.roll * arc + (K.roll * duck + RAISE.lean.roll * tilt2) * hip + seatR.to(0, dt);
       // breathing in is quicker than breathing out, and no two breaths are the same
       tired = Math.max(0, Math.min(1, tired + (player.sprinting ? dt / BREATH.tire : -dt / BREATH.rest))); const lungs = Math.floor(lung / (Math.PI * 2)); lung += dt * (BREATH.rate[0] + (BREATH.rate[1] - BREATH.rate[0]) * tired) * (1.12 - 0.25 * (deep - 0.7)); if (Math.floor(lung / (Math.PI * 2)) !== lungs) deep = 1 - Math.random() * BREATH.uneven; deepNow += (deep - deepNow) * (1 - Math.exp(-3 * dt));
       const breath = Math.sin(lung + 0.35 * Math.sin(lung)) * deepNow * MOTION.breathe * (0.15 + 0.85 * hip) * (1 + BREATH.deep * tired * hip), firm = 0.15 + 0.85 * hip;
@@ -464,7 +439,6 @@ function makeViewmodel(world, onHurt, blood, tex) {
         if (was < DEATH.fall + 0.12 && dead >= DEATH.fall + 0.12) { noise(0.05, 2400, 0.4); noise(0.08, 900, 0.4, 0.03); }
         if (was < DEATH.fall && dead >= DEATH.fall) { noise(0.25, 150, 1.6); noise(0.1, 700, 0.5); }
       }
-      reachW = reaching(dt, small);
       findSpot(small);
       lensOn = scoped && !life.over ? Math.max(0, Math.min(1, (gun.aim - 0.45) / 0.45)) * (1 - Math.min(1, cant * 2.5)) : 0; sight = !small && gun.aim > 0.85 && (scoped ? gun.cant > 0.85 : gun.cant < 0.15) && !life.over ? swayX * 0.0429 : null;
       if (lightAt && (lightT -= dt) <= 0) { lightT = 0.08; const L = lightAt(head.x, head.y - 0.1, head.z), low = GUNLIGHT.dark[outside ? 1 : 0]; bright = low + (1 - low) * Math.min(1, L.level / GUNLIGHT.full); warmth = L.warm; day = L.gun; if (L.sun) daySun.set(L.sun); inSun = !!L.sun; }
@@ -478,7 +452,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     get volume() { return out && out.gain.value; },
     menuSound(name) { const wait = muted ? 0.06 : 0; this.wake(); if (ac) sounds[name](wait); },      // the wait lets the click that turns sound back on be heard
     setAmbience(v) { ambVolume = v; },
-    clear() { if (own) own.silence(); for (const m of marks) world.remove(m); marks.length = nextMark = 0; for (const m of doorMarks) m.removeFromParent(); doorMarks.length = 0; blood.clear(); for (const s of smoke) scene.remove(s.o); smoke.length = heat = 0; dead = 0; reach = null; reachW = 0; doorT = hitT = 9; for (const k of [hitF, hitS, gunF, gunS]) k.x = k.v = 0; folder.visible = false; },
+    clear() { if (own) own.silence(); for (const m of marks) world.remove(m); marks.length = nextMark = 0; for (const m of doorMarks) m.removeFromParent(); doorMarks.length = 0; blood.clear(); for (const s of smoke) scene.remove(s.o); smoke.length = heat = 0; dead = 0; doorT = hitT = 9; for (const k of [hitF, hitS, gunF, gunS]) k.x = k.v = 0; },
     view,
     prepare(renderer) { renderer.compile(scene, cam); lensPic.prepare(renderer); },
     get magSpot() { return magSpot; },
