@@ -75,7 +75,7 @@ else {
   const setTime = v => { atNight = v === 'night'; art.setTime(v); hawk.setTime(v); goggles.setHaze(scene.fog.color); };
   // the Test look under Dev: dimmer, less colour, see BLEAK_GRADE in js/psx.js and BLEAK in js/art.js
   const natural = $('natural'); try { natural.checked = localStorage.getItem('naturalLaser') === '1'; } catch { /* storage off */ } gun.natural = natural.checked;
-  natural.onchange = () => { gun.natural = natural.checked; try { localStorage.setItem('naturalLaser', natural.checked ? '1' : '0'); } catch { /* storage off */ } };      // from the hip the laser follows the barrel, and the shots follow the laser
+  natural.onchange = () => { gun.natural = natural.checked; try { localStorage.setItem('naturalLaser', natural.checked ? '1' : '0'); } catch { /* storage off */ } };      // from the hip and canted the laser follows the barrel, and the shots follow the laser
   const bleak = $('bleak'); try { bleak.checked = localStorage.getItem('testLook') === '1'; } catch { /* storage off */ } PSX.bleak.value = +bleak.checked;
   bleak.onchange = () => { PSX.bleak.value = +bleak.checked; setTime(atNight ? 'night' : 'day'); try { localStorage.setItem('testLook', bleak.checked ? '1' : '0'); } catch { /* storage off */ } };
   choice('time', 'time', 'day', TIMES, setTime);
