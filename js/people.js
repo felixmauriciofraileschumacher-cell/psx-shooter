@@ -4,6 +4,7 @@
 // light: how bright they are, so they can be spotted in dark rooms. hip: height of the hips. The other values are lengths in metres. gunAt: where the rifle is, seen from between the shoulders
 const PERSON = { light: 1.45, hip: 0.88, thigh: 0.43, shoulder: 0.5, upper: 0.285, fore: 0.255, gunAt: [-0.1, 0.07, 0.44], shapes: [],
   carry: { grip: [-0.12, -0.18, 0.28], turn: [0.3, 0.85, 0.1] } };      // running: where the right hand is, seen from between the shoulders, and how the rifle is turned (down, to their left, rolled)
+PERSON.calm = [{ grip: [-0.13, -0.27, 0.2], turn: [0.62, 0.8, 0.15] }, { grip: [-0.15, -0.3, 0.19], turn: [0.95, 0.35, 0.05] }];      // relaxed, two ways: across the belly, or hanging lower. Everybody is somewhere in between
 // The skeleton, in this order. The "half" bones sit in a joint and turn half as far as the joint itself: they keep elbows, knees and shoulders round.
 const BONE = { hips: 0, torso: 1, head: 2, arm: k => 3 + k * 4, leg: k => 11 + k * 4, foot: k => 19 + k, hand: k => 21 + k };      // each arm: half, upper, half, lower. each leg the same. k: 0 = right, 1 = left
 
@@ -42,9 +43,9 @@ function makePerson(group, art, outfit, tone) {
   for (const l of limbs) l.fore.quaternion.copy(l.held[1]);
   // Moves the rifle from aiming (k = 0) to in front of the chest (k = 1), and the arms along with it, so both hands keep holding it. swing: [to the side, up, rolled]
   const g0 = limbs[0].wrist, g1 = V(...PERSON.carry.grip), R = Q(), E = new THREE.Euler(0, 0, 0, 'YXZ'), at = V(), w = V(), out = V(), elbow = V(), q = Q(), f = Q(); let moved = false;
-  function carry(k, swing = [0, 0, 0]) {
+  function carry(k, swing = [0, 0, 0], { grip, turn } = PERSON.carry) {
     if (!k) { if (moved) { rifle.position.set(...G); rifle.quaternion.identity(); for (const l of limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); l.hand.quaternion.identity(); } } moved = false; return; }
-    moved = true; const [x, y, z] = PERSON.carry.turn, a = PERSON.upper, b = PERSON.fore; R.setFromEuler(E.set(x * k, y * k, (z + swing[2]) * k)); at.copy(g0).lerp(g1, k); at.x += swing[0] * k; at.y += swing[1] * k;
+    moved = true; const [x, y, z] = turn, a = PERSON.upper, b = PERSON.fore; R.setFromEuler(E.set(x * k, y * k, (z + swing[2]) * k)); at.copy(g0).lerp(g1.set(...grip), k); at.x += swing[0] * k; at.y += swing[1] * k;
     rifle.position.set(...G).sub(g0).applyQuaternion(R).add(at); rifle.quaternion.copy(R);
     for (const l of limbs) {      // two bones from the shoulder to the wrist, like arm() above
       w.copy(l.wrist).sub(g0).applyQuaternion(R).add(at).sub(l.at); const L = Math.min(w.length(), a + b - 0.004); w.normalize(); const far = (a * a - b * b + L * L) / (2 * L);

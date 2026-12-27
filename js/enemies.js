@@ -24,7 +24,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function resetFoe(t) {
   [t.x, t.y, t.z] = t.home;
-  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, raise: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, dip: 0, fore: 0, stuck: 0, repath: 0 });
+  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, raise: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, dip: 0, fore: 0, stuck: 0, repath: 0 });
 }
 // put everyone in place. With no number given, picks a random layout, never the same one twice running.
 function useLayout(n) {
@@ -166,7 +166,7 @@ function updateFoes(dt) {
 
   for (const t of targets) {
     if (t.down) continue;
-    if (foesOff) { Object.assign(t, { look: null, state: 'guard', path: null, goal: null, moving: 0, running: false, pace: 0, notice: 0, seen: false, wary: false, shots: 0, hold: 0, shoved: 0 }); t.raise -= t.raise * Math.min(1, 7 * dt); t.pitch -= t.pitch * Math.min(1, 10 * dt); continue; }
+    if (foesOff) { Object.assign(t, { look: null, mood: 0, state: 'guard', path: null, goal: null, moving: 0, running: false, pace: 0, notice: 0, seen: false, wary: false, shots: 0, hold: 0, shoved: 0 }); t.raise -= t.raise * Math.min(1, 7 * dt); t.pitch -= t.pitch * Math.min(1, 10 * dt); continue; }
     t.think -= dt; t.since += dt; t.phase += dt;
     if (t.think <= 0) {                                 // look around 20 times a second
       t.think += 0.05; const part = visiblePart(t), was = t.seen; t.seen = !!part;
@@ -196,12 +196,12 @@ function updateFoes(dt) {
     else if (t.state === 'order') followOrders(t, dt);
     if (!t.moving && t.pace) runOut(t, dt);
     // turn towards whatever matters
-    let aim = t.base + Math.sin(t.phase * 0.5) * 0.4, up = 0;
+    let aim = t.base + Math.sin(t.phase * 0.5) * 0.4, up = 0, near = false;      // t.mood: how the body looks, 0 relaxed, 1 searching, 2 combat
     if (t.moving) aim = t.heading;
     else if (t.state === 'guard' && t.away === false && t.trip && Math.hypot(t.x - t.home[0], t.z - t.home[2]) > 1) aim = t.heading + Math.sin(t.phase * 0.7) * 0.8;
     else if ((t.state === 'hunt' || t.state === 'order') && t.hold > 0) aim = t.search + Math.sin(t.phase * 1.1) * 2;
-    if (t.state === 'look' || t.state === 'fight' || (t.moving && t.state === 'hunt' && Math.hypot(t.spot[0] - t.x, t.spot[2] - t.z) < 4 && Math.abs(t.spot[1] - t.y) < 2)) { const dx = t.spot[0] - t.x, dz = t.spot[2] - t.z; if (Math.hypot(dx, dz) > 0.3) { t.running = false; aim = Math.atan2(dx, dz); up = Math.atan2(t.spot[1] - t.y - 1.42, Math.hypot(dx, dz)); } }
-    t.look = aim; const off = wrap(aim - t.rot), most = (t.state === 'guard' && !t.moving ? 1 : FOE.turn) * dt; t.rot += Math.max(-most, Math.min(most, off));
+    if (t.state === 'look' || t.state === 'fight' || (t.moving && t.state === 'hunt' && Math.hypot(t.spot[0] - t.x, t.spot[2] - t.z) < 4 && Math.abs(t.spot[1] - t.y) < 2)) { const dx = t.spot[0] - t.x, dz = t.spot[2] - t.z; if (Math.hypot(dx, dz) > 0.3) { near = t.state !== 'look'; t.running = false; aim = Math.atan2(dx, dz); up = Math.atan2(t.spot[1] - t.y - 1.42, Math.hypot(dx, dz)); } }
+    t.look = aim; t.mood = t.state === 'guard' ? 0 : t.state === 'fight' || near ? 2 : 1; const off = wrap(aim - t.rot), most = (t.state === 'guard' && !t.moving ? 1 : FOE.turn) * dt; t.rot += Math.max(-most, Math.min(most, off));
     t.pitch += (up - t.pitch) * Math.min(1, 10 * dt); t.raise += ((t.state === 'guard' ? 0 : 1) - t.raise) * Math.min(1, 7 * dt); if (t.shoved) { t.moving = t.moving || t.shoved; t.shoved = 0; }
 
     if (t.state === 'fight') {

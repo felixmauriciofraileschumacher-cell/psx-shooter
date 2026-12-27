@@ -45,7 +45,7 @@ const walkBody = (() => {
   }
   // sets the legs and hips and returns what the upper body needs: on: 0 standing, 1 walking, yaw and roll of the hips, lean: forwards, beat: up and down with the steps
   return function (t, dt) {
-    const b = t.body; let g = b.gait; if (!g || Math.hypot(t.x - g.x, t.z - g.z) > 1 || Math.abs(t.y - g.y) > 1.2) g = b.gait = fresh(t);
+    const b = t.body, me = b.me, S = b.style; let g = b.gait; if (!g || Math.hypot(t.x - g.x, t.z - g.z) > 1 || Math.abs(t.y - g.y) > 1.2) g = b.gait = fresh(t);
     const c = Math.cos(t.hip), s = Math.sin(t.hip), belt = (t.belt || 0) * dt;      // belt: walking on the spot, for the model viewer
     if (dt > 0) {
       const k = 1 - Math.exp(-12 * dt), was = g.vx * s + g.vz * c; g.vx += ((t.x - g.x + belt * s) / dt - g.vx) * k; g.vz += ((t.z - g.z + belt * c) / dt - g.vz) * k; g.push += ((g.vx * s + g.vz * c - was) / dt - g.push) * (1 - Math.exp(-7 * dt));
@@ -54,7 +54,7 @@ const walkBody = (() => {
     }
     g.y = clamp(g.y, t.y - 0.75, t.y + 0.75); t.rise = g.y - t.y;      // on stairs the body follows a little later. js/weapon.js moves the places you can hit along with it
     const speed = Math.hypot(g.vx, g.vz), going = speed > 0.25, on = ease(speed / 0.8), fx = speed > 0.01 ? g.vx / speed : s, fz = speed > 0.01 ? g.vz / speed : c;
-    g.short = (g.short || 0) + ((g.steep || 0) - (g.short || 0)) * (1 - Math.exp(-8 * dt)); const flat = Math.min(GAIT.len[0] + GAIT.len[1] * speed, 0.2 + speed * 0.5), len = flat + (Math.min(flat, GAIT.stairs) - flat) * g.short, down = GAIT.down[0] - GAIT.down[1] * speed, ahead = len * down, wide = GAIT.wide[1] + (GAIT.wide[0] - GAIT.wide[1]) * on, stance = [-0.12, 0.17];
+    g.short = (g.short || 0) + ((g.steep || 0) - (g.short || 0)) * (1 - Math.exp(-8 * dt)); const flat = Math.min(GAIT.len[0] + GAIT.len[1] * speed, 0.2 + speed * 0.5), len = (flat + (Math.min(flat, GAIT.stairs) - flat) * g.short) * (1 - 0.1 * S.search) * me.pace, down = GAIT.down[0] - GAIT.down[1] * speed, ahead = len * down, wide = GAIT.wide[1] + (GAIT.wide[0] - GAIT.wide[1]) * on + 0.03 * S.fight + me.wide, out = GAIT.out + me.out * (S.calm + 0.4), stance = [-0.12, 0.17];
     const home = i => { const z = stance[i] * t.raise * (1 - on), x = side(i) * (wide + 0.015 * t.raise); return [t.x + c * x + s * z, t.z - s * x + c * z]; }, homes = [home(0), home(1)], feet = g.feet;
     const rel = feet.map((f, i) => (f.x - homes[i][0]) * fx + (f.z - homes[i][1]) * fz);      // how far a foot is in front of where it would stand
 
@@ -62,7 +62,7 @@ const walkBody = (() => {
     if (!feet[0].air && !feet[1].air) {
       let pick = -1, dur = GAIT.step;
       if (going) { const i = rel[0] < rel[1] ? 0 : 1; if (rel[i] < -ahead || rel[1 - i] < 0.08 && rel[i] < -0.05) { pick = i; dur = clamp((1 - down) * 2 * len / speed, 0.17, 0.46); } }
-      else { const off = feet.map((f, i) => Math.hypot(f.x - homes[i][0], f.z - homes[i][1]) / GAIT.slack + Math.abs(turn(t.hip + side(i) * GAIT.out - f.yaw)) / GAIT.twist), i = off[0] > off[1] ? 0 : 1; if (off[i] > 1) pick = i; }
+      else { const off = feet.map((f, i) => Math.hypot(f.x - homes[i][0], f.z - homes[i][1]) / GAIT.slack + Math.abs(turn(t.hip + side(i) * out - f.yaw)) / GAIT.twist), i = off[0] > off[1] ? 0 : 1; if (off[i] > 1) pick = i; }
       if (pick >= 0) { const f = feet[pick]; f.air = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.pitch, s: 0, dur }; }
     }
     feet.forEach((f, i) => {
@@ -72,15 +72,15 @@ const walkBody = (() => {
       }
       const o = feet[1 - i], late = Math.hypot(o.x - t.x, o.z - t.z) - Math.max(0.3, ahead * 1.1); a.s = Math.min(1, a.s + dt / a.dur * (1 + clamp(late / 0.1, 0, 2.5)));      // the other foot is getting too far behind: hurry
        const left = (1 - a.s) * a.dur, reach = going ? ahead : 0; let x = homes[i][0] + g.vx * left + fx * reach, z = homes[i][1] + g.vz * left + fz * reach;
-      const y = ground(x, z, t.y); a.to = a.to === undefined ? y : a.to + (y - a.to) * (1 - Math.exp(-28 * dt)); const e = ease(a.s), up = y > a.y + 0.03 ? ease(a.s * 1.7) : e, yaw = t.hip + side(i) * GAIT.out;
-      f.x = a.x + (x - a.x) * e; f.z = a.z + (z - a.z) * e; f.y = a.y + (a.to - a.y) * up + Math.sin(Math.PI * a.s) * (GAIT.lift[0] + GAIT.lift[1] * speed); f.yaw = a.yaw + turn(yaw - a.yaw) * e; f.pitch = a.pitch * (1 - ease(a.s * 1.4)) - 0.28 * on * ease(a.s * 2 - 1);
+      const y = ground(x, z, t.y); a.to = a.to === undefined ? y : a.to + (y - a.to) * (1 - Math.exp(-28 * dt)); const e = ease(a.s), up = y > a.y + 0.03 ? ease(a.s * 1.7) : e, yaw = t.hip + side(i) * out;
+      f.x = a.x + (x - a.x) * e; f.z = a.z + (z - a.z) * e; f.y = a.y + (a.to - a.y) * up + Math.sin(Math.PI * a.s) * (GAIT.lift[0] + GAIT.lift[1] * speed) * (1 - 0.3 * S.search); f.yaw = a.yaw + turn(yaw - a.yaw) * e; f.pitch = a.pitch * (1 - ease(a.s * 1.4)) - 0.28 * on * ease(a.s * 2 - 1);
       if (a.s === 1) { f.air = null; f.y = y; if (speed > 0.5 && !t.belt) life.events.push({ type: 'step', from: t, speed: t.moving || speed }); }
     });
 
     // the hips: between the feet, lower the further these are apart, never higher than the legs can reach
     const local = feet.map(f => { const p = f.pitch, q = p > 0 ? GAIT.ball : GAIT.heel, h = GAIT.ankle * Math.cos(p) + q * Math.sin(p), far = q + GAIT.ankle * Math.sin(p) - q * Math.cos(p), x = f.x + Math.sin(f.yaw) * far - t.x, z = f.z + Math.cos(f.yaw) * far - t.z; return { x: x * c - z * s, y: f.y + h - g.y, z: x * s + z * c }; });
-    const apart = local[0].z - local[1].z, air = feet.map(f => f.air ? Math.sin(Math.PI * f.air.s) : 0), yaw = clamp(apart * 0.26, -0.2, 0.2) * (0.35 + 0.65 * on), roll = (air[0] - air[1]) * 0.045 * on, sway = (air[0] - air[1]) * 0.018 * on;
-    let high = PERSON.hip - 0.012 - t.raise * 0.035 - on * (0.012 + 0.008 * speed) - apart * apart * 0.06; local.forEach((p, i) => { const a = feet[i].air, h = Math.hypot(p.x - side(i) * 0.088 - sway, p.z); high = Math.min(high, p.y + Math.sqrt(Math.max(0.05, GAIT.reach ** 2 - h * h)) + (a ? Math.sin(Math.PI * a.s) * 0.35 : 0)); });
+    const apart = local[0].z - local[1].z, air = feet.map(f => f.air ? Math.sin(Math.PI * f.air.s) : 0), yaw = clamp(apart * 0.26, -0.2, 0.2) * (0.35 + 0.65 * on), roll = (air[0] - air[1]) * 0.045 * on * (1 + 0.5 * S.calm) + b.rest * 0.1, sway = (air[0] - air[1]) * 0.018 * on * (1 + 0.8 * S.calm) + b.rest * -0.055;      // b.rest: standing with the weight on one leg
+    let high = PERSON.hip - 0.012 - t.raise * 0.035 - S.search * 0.03 - S.fight * 0.045 - me.low * (1 - S.calm) - Math.abs(b.rest) * 0.012 - on * (0.012 + 0.008 * speed) - apart * apart * 0.06; local.forEach((p, i) => { const a = feet[i].air, h = Math.hypot(p.x - side(i) * 0.088 - sway, p.z); high = Math.min(high, p.y + Math.sqrt(Math.max(0.05, GAIT.reach ** 2 - h * h)) + (a ? Math.sin(Math.PI * a.s) * 0.35 : 0)); });
     if (g.hip === null) g.hip = high; const before = g.hip; spring(g, 'hip', high, 21, dt); b.hips.position.set(sway, g.hip, 0); b.hips.rotation.set(0, yaw, roll); hipQ.copy(b.hips.quaternion);
 
     b.legs.forEach((l, i) => {      // two bones from the hip to the ankle, with the knee towards the front
