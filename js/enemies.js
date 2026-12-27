@@ -25,7 +25,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function resetFoe(t) {
   [t.x, t.y, t.z] = t.home;
-  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, quiet: 0, left: Math.round(between(FOE.mag)), reloading: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
+  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, quiet: 0, ouch: 0, left: Math.round(between(FOE.mag)), reloading: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
 }
 // put everyone in place. With no number given, picks a random layout, never the same one twice running.
 function useLayout(n) {
@@ -131,11 +131,20 @@ function runOut(t, dt) {
     || LEVEL.doors.some(k => { if (!k.slide) return false; const b = doorBox(k); return nx > b.x0 - 0.3 && nx < b.x1 + 0.3 && nz > b.z0 - 0.3 && nz < b.z1 + 0.3 && t.y < b.y1 && t.y + 1.7 > b.y0; })) { t.pace = 0; return; }
   t.x = nx; t.z = nz; t.y = y; t.moving = t.pace;
 }
-// calling out, so you hear what they know. spot: sees you, search: comes looking, lost: gives up, reload: changes the magazine. gap: seconds of silence between two calls, own: the same for one enemy, chance: how often they say it
-const CALL = { gap: 1.6, own: 7, chance: { spot: 0.9, search: 0.7, lost: 0.7, reload: 0.6 } };
-function callOut(t, what) { if (life.time < (life.quiet || 0) || life.time < (t.quiet || 0) || Math.random() > CALL.chance[what]) return; life.quiet = life.time + CALL.gap; t.quiet = life.time + CALL.own; life.events.push({ type: 'call', what, from: t }); }
+// calling out, so you hear what they know. spot: sees you, search: comes looking, lost: gives up, reload: changes the magazine, hit: wounded, once per enemy, down: saw someone die. gap: seconds of silence between two calls, own: the same for one enemy, chance: how often they say it
+const CALL = { gap: 1.6, own: 7, chance: { spot: 0.9, search: 0.7, lost: 0.7, reload: 0.6, hit: 0.85, down: 0.85 }, late: { hit: 0.3, down: [0.5, 0.9] } };      // late: seconds until they say it. A second shot that kills comes before that
+function callOut(t, what) { if (what === 'spot' && t.ouch > 0) return; if (what !== 'hit' && (life.time < (life.quiet || 0) || (what !== 'down' && life.time < (t.quiet || 0))) || Math.random() > CALL.chance[what]) return; life.quiet = life.time + CALL.gap; t.quiet = life.time + CALL.own; life.events.push({ type: 'call', what, from: t }); }
 function startFight(t, react) { if (!t.down) callOut(t, 'spot'); t.state = 'fight'; t.path = t.goal = null; t.wary = true; t.since = 0; t.wait = between(react); t.shots = 0; t.spot = chest(); }
-function foeHit(t) { if (foesOff) return; if (!t.down && t.state !== 'fight') startFight(t, FOE.react); t.shots = 0; t.wait = Math.max(t.wait, FOE.flinch); }
+// the nearest alert enemy who could see this one fall says so
+function witness(t) {
+  const seen = o => { const dx = t.x - o.x, dz = t.z - o.z, d = Math.hypot(dx, dz); return d < FOE.sight && (d < FOE.near || Math.abs(wrap(Math.atan2(dx, dz) - o.rot)) < FOE.cone * 1.25) && clearLine(eyeOf(o), [t.x, t.y + 1, t.z]); };
+  return targets.filter(o => o !== t && !o.down && o.state !== 'guard' && seen(o)).sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
+}
+function lateCalls(dt) {
+  for (const t of targets) if (!t.down && t.ouch > 0 && (t.ouch -= dt) <= 0) { t.ouch = -1; callOut(t, 'hit'); }
+  const f = life.fallen; if (f && life.time > f.at) { life.fallen = null; const o = witness(f.t); if (o) callOut(o, 'down'); }
+}
+function foeHit(t) { if (foesOff) return; if (t.down) life.fallen = { t, at: life.time + between(CALL.late.down) }; else if (!t.ouch) t.ouch = CALL.late.hit; if (!t.down && t.state !== 'fight') startFight(t, FOE.react); t.shots = 0; t.wait = Math.max(t.wait, FOE.flinch); }
 
 function hurtPlayer(t, part = 'body', share = 1) {
   life.health = Math.max(0, life.health - Math.round(FOE.damage[part] * share)); life.events.push({ type: 'hurt', from: t, part }); gun.climb += 0.012;
@@ -164,6 +173,7 @@ function foeFire(t) {
 function updateFoes(dt) {
   if (life.over) return; life.time += dt;
   if (exposure.measure && (exposure.wait -= dt) <= 0) { exposure.wait = 0.1; const [x, y, z] = chest(); exposure.value = Math.min(1, exposure.measure(x, y, z).level / FOE.lit); }
+  if (!foesOff) lateCalls(dt);
   // the player's own footsteps
   const speed = Math.hypot(player.vx, player.vz); life.walked += speed * dt;
   if (life.walked > 1.2) { life.walked = 0; makeNoise(player.x, player.y, player.z, player.crouched ? FOE.hearCrouch : player.sprinting ? FOE.hearSprint : gun.aim > 0.5 ? FOE.hearSlow : FOE.hearStep); }
@@ -240,5 +250,5 @@ function restartMission(layout, start) {
   for (const d of LEVEL.doors) { d.open = false; d.swing = d.force = d.rattle = d.jam = 0; d.foe = false; }
   useLayout(layout);
   resetGuns(); resetGlass();
-  Object.assign(life, { health: 100, over: null, time: 0, quiet: 0, walked: 0 }); resetExit(); life.events.length = gun.events.length = 0;
+  Object.assign(life, { health: 100, over: null, time: 0, quiet: 0, fallen: null, walked: 0 }); resetExit(); life.events.length = gun.events.length = 0;
 }

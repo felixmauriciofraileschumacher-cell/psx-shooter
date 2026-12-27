@@ -317,7 +317,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
   // spotting you, searching, giving up: recordings from sounds/enemy-spot, enemy-search and enemy-lost. There are three voices (v1 to v3 in the file names), and every enemy keeps the same one
   function enemyCalls(from, what) {
-    if (!ac) return; const dx = from.x - head.x, dz = from.z - head.z, dist = Math.hypot(dx, dz, (from.y + 1.6 - head.y) * 1.5), open = clearLine([head.x, head.y, head.z], eyeOf(from));
+    if (!ac) return; hushVoice(ac, from); const dx = from.x - head.x, dz = from.z - head.z, dist = Math.hypot(dx, dz, (from.y + 1.6 - head.y) * 1.5), open = clearLine([head.x, head.y, head.z], eyeOf(from));
     return playVoice(ac, out, 'enemy-' + what, { start: 'v' + (1 + Math.max(0, targets.indexOf(from)) % 3), who: from, vol: VOICE.call * (open ? 1 : 0.55) / (1 + dist * 0.1), muffled: !open, pan: dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0 });
   }
   // glass: a hard snap, and when it shatters a bright crash followed by pieces tinkling on the floor
