@@ -185,7 +185,7 @@ function makeHawk(scene, art) {
     }
     dust.position.set(e.x, 0, e.z); dustU.time.value = now; dustU.power.value = (dark ? 0.4 : 0.62) * ease((now - HAWK.fly + 2.5) / 3); dust.visible = dustU.power.value > 0;
   }
-  return { update, group: g, rope, coil, dust, model: m, triangles: m.triangles, setTime(name) { dark = name === 'night'; cache('hawkCabin').emissive.set(dark ? 0x2a0804 : 0); cache('hawkSeat').emissive.set(dark ? 0x1c0503 : 0); dustU.tint.value.set(dark ? 0x17171a : PSX.bleak.value ? 0x9d8d72 : 0xc4b08e); }, get place() { return g.visible ? g.position : null; }, get time() { return t; } };
+  return { update, group: g, rope, coil, dust, model: m, triangles: m.triangles, setTime(name) { dark = name === 'night'; cache('hawkCabin').emissive.set(dark ? 0x2a0804 : 0); cache('hawkSeat').emissive.set(dark ? 0x1c0503 : 0); dustU.tint.value.set(dark ? 0x17171a : 0x9d8d72); }, get place() { return g.visible ? g.position : null; }, get time() { return t; } };
 }
 
 // The helicopter that just dropped you off: only its sound, flying away from the house behind you at the start of every mission.

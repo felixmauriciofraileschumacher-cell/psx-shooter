@@ -73,11 +73,8 @@ else {
   // the tip about night vision: shown for the first seconds of a mission at night, then it fades out. Pressing N hides it at once
   const NIGHT_HINT = { show: 6, fade: 0.8 }; let atNight = false, usedNight = false;
   const setTime = v => { atNight = v === 'night'; art.setTime(v); hawk.setTime(v); goggles.setHaze(scene.fog.color); };
-  // the Test look under Dev: dimmer, less colour, see BLEAK_GRADE in js/psx.js and BLEAK in js/art.js
   const natural = $('natural'); try { natural.checked = localStorage.getItem('naturalLaser') === '1'; } catch { /* storage off */ } gun.natural = natural.checked;
   natural.onchange = () => { gun.natural = natural.checked; try { localStorage.setItem('naturalLaser', natural.checked ? '1' : '0'); } catch { /* storage off */ } };      // from the hip and canted the laser follows the barrel, and the shots follow the laser
-  const bleak = $('bleak'); try { bleak.checked = localStorage.getItem('testLook') === '1'; } catch { /* storage off */ } PSX.bleak.value = +bleak.checked;
-  bleak.onchange = () => { PSX.bleak.value = +bleak.checked; setTime(atNight ? 'night' : 'day'); try { localStorage.setItem('testLook', bleak.checked ? '1' : '0'); } catch { /* storage off */ } };
   choice('time', 'time', 'day', TIMES, setTime);
   // the same choice below the Play button, on the start screen only. Both switches always show the same
   for (const b of document.querySelectorAll('input[name=start-time]')) { const dev = document.querySelector(`input[name=time][value=${b.value}]`); b.checked = dev.checked; b.onchange = () => dev.click(); dev.addEventListener('change', () => { b.checked = dev.checked; }); }
@@ -86,7 +83,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'testLook', 'wobble', 'textureWarp', 'naturalLaser', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'wobble', 'textureWarp', 'naturalLaser', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });
@@ -180,7 +177,6 @@ else {
     if (e.code === 'Digit1') selectGun('rifle'); if (e.code === 'Digit2') selectGun('pistol');
     if (e.code === 'KeyH') arms.toggleLaser(); if (e.code === 'KeyG') arms.toggleTorch(); if (e.code === 'KeyN' && !life.over) { usedNight = true; toggleNight(); arms.nightSound(night.on); }
     if (e.code === 'KeyK') { showKeys = !showKeys; try { localStorage.setItem('keybinds', showKeys ? '1' : '0'); } catch { /* storage off */ } }
-    if (e.code === 'KeyT' && !e.metaKey && !e.ctrlKey && !e.altKey) { bleak.checked = !bleak.checked; bleak.onchange(); }      // Test look on and off, to compare while playing
     if (e.code === 'KeyR') { if (!gun.ammo && gun.spare) startReload(); else holdR = 0; } if (e.code === 'KeyL') restart();
     if (e.code === 'KeyQ') lean = lean === -1 ? 0 : -1; if (e.code === 'KeyE') lean = lean === 1 ? 0 : 1;
   });

@@ -1,10 +1,8 @@
 // The look of the game: PlayStation 2 models with some PlayStation 1 roughness, by choice: wobble, blocky textures and a dither pattern.
 // lines: picture height with the Retro resolution, the same as most PS2 games. text: about how many lines the display (texts and dots) has, at any resolution. fine: how many times finer the picture is than the display, set in main.js. dots: size of the dither dots in picture pixels, so the pattern stays about as large in both resolutions. grid: how coarsely corners snap, lower = more wobble. warp: texture warping, 0 = correct, 1 = as strong as on the PS1. levels: brightness steps per colour, fewer = a stronger dither pattern. wobble, bend: 1 or 0, the Dev settings Wobble and Texture warp switch both off without rebuilding anything.
-const PSX = { lines: 448, text: 560, fine: 1, dots: { value: 1 }, grid: [267, 150], warp: 0.55, levels: 22, wobble: { value: 1 }, bend: { value: 1 }, bleak: { value: 0 } };
+const PSX = { lines: 448, text: 560, fine: 1, dots: { value: 1 }, grid: [267, 150], warp: 0.55, levels: 22, wobble: { value: 1 }, bend: { value: 1 } };
 // The colour treatment of the whole picture. contrast: 0 = flat, 1 = harsh. colour: how much colour is left (red: the same for reds). tint: the cast everything leans towards. haze: the colour of the deepest shadows, 0 to 1.
-const GRADE = { contrast: 0.22, colour: 0.68, red: 0.66, tint: [1.03, 0.99, 0.95], haze: [0.012, 0.013, 0.019] };
-// The Test look (Dev setting, off by default): the usual picture with less colour; the dot pattern can be made stronger too. bleak in PSX: 1 = on. colour, red: how much of it is left, as in GRADE. levels: fewer brightness steps make the same dots stand out more. Its dimmer light is BLEAK in js/art.js.
-const BLEAK_GRADE = { colour: 0.544, red: 0.56, levels: 22 };      // the user's choice: colour 80% of GRADE (red things 85%), dots 100% (22 / levels)
+const GRADE = { contrast: 0.22, colour: 0.544, red: 0.56, tint: [1.03, 0.99, 0.95], haze: [0.012, 0.013, 0.019] };
 // The PSX look, built into every material: corners snap to a coarse grid, textures warp a little, colours are cut to a few steps with a dither pattern.
 if (window.THREE) {
   const C = THREE.ShaderChunk, f = v => v.toFixed(3), swap = (chunk, a, b) => { if (!C[chunk].includes(a)) console.error('PSX: could not patch ' + chunk); C[chunk] = C[chunk].replace(a, b); };
@@ -35,17 +33,16 @@ if (window.THREE) {
  mix( vUv, vWarp.xy / vWarp.z, ${f(PSX.warp)} * bend )
 #endif
  )`);
-  C.dithering_pars_fragment += '\nuniform float night, dots, bleak;';
-  THREE.Material.prototype.onBeforeCompile = function (shader) { shader.uniforms.night = night.level; shader.uniforms.dots = PSX.dots; shader.uniforms.wobble = PSX.wobble; shader.uniforms.bend = PSX.bend; shader.uniforms.bleak = PSX.bleak; };      // shared by all materials, see js/night.js
+  C.dithering_pars_fragment += '\nuniform float night, dots;';
+  THREE.Material.prototype.onBeforeCompile = function (shader) { shader.uniforms.night = night.level; shader.uniforms.dots = PSX.dots; shader.uniforms.wobble = PSX.wobble; shader.uniforms.bend = PSX.bend; };      // shared by all materials, see js/night.js
   C.dithering_fragment = `
   if (night < 0.5) {      // with night vision on, js/night.js does the colours
     vec3 q = gl_FragColor.rgb; float grey = dot(q, vec3(0.3, 0.59, 0.11));
     float red = smoothstep(0.06, 0.2, q.r - max(q.g, q.b) - 1.3 * max(0.0, q.g - q.b));       // blood, berets and rugs stay red
-    float steps = mix(${f(PSX.levels)}, ${f(BLEAK_GRADE.levels)}, bleak);
-    q = mix(vec3(grey) * vec3(${GRADE.tint.map(f)}), q, mix(mix(${f(GRADE.colour)}, ${f(BLEAK_GRADE.colour)}, bleak), mix(${f(GRADE.red)}, ${f(BLEAK_GRADE.red)}, bleak), red));
+    q = mix(vec3(grey) * vec3(${GRADE.tint.map(f)}), q, mix(${f(GRADE.colour)}, ${f(GRADE.red)}, red));
     q = clamp(q, 0.0, 1.0); q = mix(q, q * q * (3.0 - 2.0 * q), ${f(GRADE.contrast)}); q = vec3(${GRADE.haze.map(f)}) + q * (1.0 - vec3(${GRADE.haze.map(f)}));           // darker shadows, brighter lights
     vec2 d = mod(floor(gl_FragCoord.xy / dots), 4.0); float b;
     vec2 lo = mod(d, 2.0), hi = floor(d / 2.0); b = (mod(lo.x + lo.y, 2.0) * 2.0 + lo.y) * 4.0 + mod(hi.x + hi.y, 2.0) * 2.0 + hi.y;
-    gl_FragColor.rgb = floor(clamp(q, 0.0, 1.0) * steps + (b + 0.5) / 16.0) / steps;
+    gl_FragColor.rgb = floor(clamp(q, 0.0, 1.0) * ${f(PSX.levels)} + (b + 0.5) / 16.0) / ${f(PSX.levels)};
   }`;
 }

@@ -11,14 +11,9 @@ const TIMES = {
     lamp: 0xffb468, lampPower: 1.75, gatePower: 2.6, window: 0xffa850, windowPower: 1.9, pane: 0xffffff, dusk: 0x7c8cb4, duskPower: 0.2, halo: [1, 1], fire: 1, base: 0, gun: 1, gunSun: null,
   },
   day: {      // hazy, dusty afternoon
-    fog: 0xb8ad98, fogNear: 8, fogFar: 75, sky: 0xc8d4e4, bounce: 0x9c8a6c, ambient: 0.76, sun: 0xffe2b4, sunPower: 1.15, sunFrom: [17, 19, 9], picture: 'skyDay', skyLight: 1, top: 0x7890a4,
-    lamp: 0xffc890, lampPower: 0.7, gatePower: 0, window: 0xffa850, windowPower: 0, pane: 0x4c7aff, dusk: 0xdce4ec, duskPower: 0.9, halo: [0.35, 0], fire: 0.45, base: 0.6, gun: 1.35, gunSun: 0xffe8c8,
+    fog: 0x938a7a, fogNear: 8, fogFar: 75, sky: 0xc8d4e4, bounce: 0x9c8a6c, ambient: 0.684, sun: 0xffe2b4, sunPower: 1.035, sunFrom: [17, 19, 9], picture: 'skyDay', skyLight: 0.9, top: 0x7890a4,
+    lamp: 0xffc890, lampPower: 0.85, gatePower: 0, window: 0xffa850, windowPower: 0, pane: 0x4c7aff, dusk: 0xdce4ec, duskPower: 0.81, halo: [0.42, 0], fire: 0.45, base: 0.54, gun: 1.08, gunSun: 0xffe8c8,
   },
-};
-// What the Test look (Dev setting) changes: the same light, only dimmer. The night is dark already and stays as it is.
-const BLEAK = {
-  night: {},
-  day: { fog: 0x938a7a, ambient: 0.684, sunPower: 1.035, skyLight: 0.9, duskPower: 0.81, lampPower: 0.85, halo: [0.42, 0], base: 0.54, gun: 1.08 },      // the user's choice, usual = 100%: daylight 90%, haze 80%, lamps and their glow 120%, gun and hands 80%
 };
 function makeArt(scene) {
   const tex = makeTextures(), cache = {}, mats = {};
@@ -318,7 +313,7 @@ function makeArt(scene) {
   // --- time of day: only colours and strengths change, so switching is instant ---
   let T = TIMES.night, shadows = null; const toSun = [0, 1, 0];
   function setTime(name) {
-    T = PSX.bleak.value ? { ...TIMES[name], ...BLEAK[name] } : TIMES[name]; const lit = (l, colour, power) => { l.color.set(colour); l.intensity = power; };
+    T = TIMES[name]; const lit = (l, colour, power) => { l.color.set(colour); l.intensity = power; };
     scene.fog.color.set(T.fog); scene.fog.near = T.fogNear; scene.fog.far = T.fogFar; scene.background.set(T.fog); dome.material.map = tex[T.picture]; dome.material.color.setScalar(T.skyLight); lid.material.color.set(T.top).multiplyScalar(T.skyLight);
     air.color.set(T.sky); air.groundColor.set(T.bounce); air.intensity = T.ambient; lit(sun, T.sun, T.sunPower); sun.position.set(...T.sunFrom.map((v, i) => v * 2.1 + [6, 0, -3.5][i])); sun.shadow.needsUpdate = true; if (shadows) shadows.again(); new THREE.Vector3(...T.sunFrom).normalize().toArray(toSun);
     for (const l of lamps) lit(l, T.lamp, T.lampPower); for (const l of gates) lit(l, T.lamp, T.gatePower); for (const l of panes) lit(l, T.window, T.windowPower); for (const [l, k] of openings) lit(l, T.dusk, T.duskPower * k);
