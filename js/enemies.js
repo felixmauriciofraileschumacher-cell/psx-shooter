@@ -134,7 +134,7 @@ function startFight(t, react) { t.state = 'fight'; t.path = t.goal = null; t.war
 function foeHit(t) { if (foesOff) return; if (!t.down && t.state !== 'fight') startFight(t, FOE.react); t.shots = 0; t.wait = Math.max(t.wait, FOE.flinch); }
 
 function hurtPlayer(t, part = 'body', share = 1) {
-  life.health = Math.max(0, life.health - Math.round(FOE.damage[part] * share)); life.events.push({ type: 'hurt', from: t }); gun.climb += 0.012;
+  life.health = Math.max(0, life.health - Math.round(FOE.damage[part] * share)); life.events.push({ type: 'hurt', from: t, part }); gun.climb += 0.012;
   if (!life.health) { life.over = 'lost'; life.events.push({ type: 'dead' }); }
 }
 function foeFire(t) {
