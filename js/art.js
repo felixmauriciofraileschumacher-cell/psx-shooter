@@ -18,7 +18,7 @@ const TIMES = {
 // What the Test look (Dev setting) changes: the same light, only dimmer. The night is dark already and stays as it is.
 const BLEAK = {
   night: {},
-  day: { fog: 0x938a7a, ambient: 0.61, sunPower: 0.92, skyLight: 0.8, duskPower: 0.72, lampPower: 0.85, halo: [0.45, 0], base: 0.5, gun: 1.08 },      // 80% of the usual daylight, the user's choice; the lamps 120%
+  day: { fog: 0x938a7a, ambient: 0.684, sunPower: 1.035, skyLight: 0.9, duskPower: 0.81, lampPower: 0.85, halo: [0.42, 0], base: 0.54, gun: 1.08 },      // the user's choice, usual = 100%: daylight 90%, haze 80%, lamps and their glow 120%, gun and hands 80%
 };
 function makeArt(scene) {
   const tex = makeTextures(), cache = {}, mats = {};

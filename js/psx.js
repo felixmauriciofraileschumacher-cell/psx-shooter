@@ -3,8 +3,8 @@
 const PSX = { lines: 448, text: 560, fine: 1, dots: { value: 1 }, grid: [267, 150], warp: 0.55, levels: 22, wobble: { value: 1 }, bend: { value: 1 }, bleak: { value: 0 } };
 // The colour treatment of the whole picture. contrast: 0 = flat, 1 = harsh. colour: how much colour is left (red: the same for reds). tint: the cast everything leans towards. haze: the colour of the deepest shadows, 0 to 1.
 const GRADE = { contrast: 0.22, colour: 0.68, red: 0.66, tint: [1.03, 0.99, 0.95], haze: [0.012, 0.013, 0.019] };
-// The Test look (Dev setting, off by default): the usual picture with less colour and a stronger dot pattern. bleak in PSX: 1 = on. colour, red: how much of it is left, as in GRADE. levels: fewer brightness steps make the same dots stand out more. Its dimmer light is BLEAK in js/art.js.
-const BLEAK_GRADE = { colour: 0.51, red: 0.56, levels: 16 };      // the user's choice: colour 75% of GRADE (red things 85%), dots 140% (22 / 16)
+// The Test look (Dev setting, off by default): the usual picture with less colour; the dot pattern can be made stronger too. bleak in PSX: 1 = on. colour, red: how much of it is left, as in GRADE. levels: fewer brightness steps make the same dots stand out more. Its dimmer light is BLEAK in js/art.js.
+const BLEAK_GRADE = { colour: 0.544, red: 0.56, levels: 22 };      // the user's choice: colour 80% of GRADE (red things 85%), dots 100% (22 / levels)
 // The PSX look, built into every material: corners snap to a coarse grid, textures warp a little, colours are cut to a few steps with a dither pattern.
 if (window.THREE) {
   const C = THREE.ShaderChunk, f = v => v.toFixed(3), swap = (chunk, a, b) => { if (!C[chunk].includes(a)) console.error('PSX: could not patch ' + chunk); C[chunk] = C[chunk].replace(a, b); };

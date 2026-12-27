@@ -73,7 +73,7 @@ else {
   // the tip about night vision: shown for the first seconds of a mission at night, then it fades out. Pressing N hides it at once
   const NIGHT_HINT = { show: 6, fade: 0.8 }; let atNight = false, usedNight = false;
   const setTime = v => { atNight = v === 'night'; art.setTime(v); hawk.setTime(v); goggles.setHaze(scene.fog.color); };
-  // the Test look under Dev: dimmer, less colour, stronger dots, see BLEAK_GRADE in js/psx.js and BLEAK in js/art.js
+  // the Test look under Dev: dimmer, less colour, see BLEAK_GRADE in js/psx.js and BLEAK in js/art.js
   const bleak = $('bleak'); try { bleak.checked = localStorage.getItem('testLook') === '1'; } catch { /* storage off */ } PSX.bleak.value = +bleak.checked;
   bleak.onchange = () => { PSX.bleak.value = +bleak.checked; setTime(atNight ? 'night' : 'day'); try { localStorage.setItem('testLook', bleak.checked ? '1' : '0'); } catch { /* storage off */ } };
   choice('time', 'time', 'day', TIMES, setTime);
