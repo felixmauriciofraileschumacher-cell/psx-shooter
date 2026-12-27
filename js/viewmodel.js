@@ -49,13 +49,11 @@ const PUSH = { time: 0.6, there: 0.27, back: 0.5, rifle: { move: [-0.026, -0.004
 // view: [nod back when hit from the front, turn, tilt when hit from the side] in radians. gun: back, side: metres; nose, turn, roll: radians. aimed: how much is left while aiming, scope: the same through the magnified scope. legs: a leg hit jerks less, but you sag: metres per second.
 // behind: the gun moves less when you are hit from behind, or you would see the end of the stock. shake: how far the gun trembles in radians, settle: seconds until your grip is firm again. most: the limit when several shots land together
 const HIT = { view: [0.03, 0.016, 0.05], gun: { back: 0.03, side: 0.024, nose: 0.085, turn: 0.07, roll: 0.1 }, aimed: 0.3, scope: 0.12, legs: 0.6, sag: 0.55, behind: 0.4, shake: 0.016, settle: 1.3, most: 1.4 };
-// The left hand in the world: documents and night vision goggles. Only looks: it never waits for anything and nothing waits for it. As soon as you shoot, aim, reload or switch, it goes back to the gun; while your hands are busy it stays there.
+// The left hand in the world: it takes the documents (not used for doors, gates or the night vision goggles, user's choice). Only looks: it never waits for anything and nothing waits for it. As soon as you shoot, aim, reload or switch, it goes back to the gun; while your hands are busy it stays there.
 // ways: how the hand is turned: [where the fingers point, where the palm faces], x to the right, y up, z towards you. time: seconds. keys: [share of the time, middle of the palm in metres from your eye, way, fingers as in GRIPS]; it starts and ends at the gun.
 // rest: where the hand comes from with the pistol, below the screen. back: seconds to let go when interrupted. tilt: how the rifle tips while one hand holds it: [nose, roll]. paper: the folder in your hand: [place next to the palm], [turned], from and to: share of the time
-const REACH = { ways: { grab: [[0.35, 0.02, -0.94], [0.45, 0.85, 0]], brow: [[0.1, 0.94, -0.33], [1, -0.1, 0.05]] }, rest: [-0.2, -0.36, -0.2], back: 0.12, tilt: [-0.05, 0.07],
-  docs: { time: 0.95, keys: [[0.24, [-0.08, -0.125, -0.42], 'grab', 'open'], [0.36, [-0.065, -0.115, -0.44], 'grab', 'hold'], [0.66, [-0.13, -0.34, -0.26], 'grab', 'hold']], paper: { at: [0.048, 0.03, -0.05], turn: [0.3, 0.3, 0.1], from: 0.27, to: 0.66 } },
-  on: { time: 0.52, keys: [[0.2, [-0.11, 0.115, -0.25], 'brow', 'pinch'], [0.34, [-0.105, 0.085, -0.25], 'brow', 'pinch'], [0.46, [-0.12, 0.08, -0.25], 'brow', 'open']] },
-  off: { time: 0.56, keys: [[0.2, [-0.105, 0.085, -0.25], 'brow', 'pinch'], [0.38, [-0.11, 0.12, -0.25], 'brow', 'pinch'], [0.5, [-0.12, 0.11, -0.25], 'brow', 'open']] } };
+const REACH = { ways: { grab: [[0.35, 0.02, -0.94], [0.45, 0.85, 0]] }, rest: [-0.2, -0.36, -0.2], back: 0.12, tilt: [-0.05, 0.07],
+  docs: { time: 0.95, keys: [[0.24, [-0.08, -0.125, -0.42], 'grab', 'open'], [0.36, [-0.065, -0.115, -0.44], 'grab', 'hold'], [0.66, [-0.13, -0.34, -0.26], 'grab', 'hold']], paper: { at: [0.048, 0.03, -0.05], turn: [0.3, 0.3, 0.1], from: 0.27, to: 0.66 } } };
 const LIFT = { nose: 0.22, roll: 0.4, x: 0, y: -0.025, z: 0 };      // how the rifle tips while reloading. The magazine swap stays below the screen, by choice
 // Bumps during a rifle reload, each at its moment (0 to 1), in time with the sounds. last: only when the gun was empty, up: the gun moves up (or down), tip: muzzle up, roll: twist, view: how much the camera nods along.
 const BUMPS = [
@@ -471,7 +469,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     setRifle,
     setSight(name) { GEAR.sight = name; rifle.setSight(name); },
     success() { if (ac) endSuccess = playSuccess(ac, out); },      // the sound of the success screen (js/success.js). wake() ends it when you play again
-    nightSound(on) { reachOut(on ? 'on' : 'off');      // the goggles click into place, then the tube starts with a thin rising tone
+    nightSound(on) {      // the goggles click into place, then the tube starts with a thin rising tone
       if (!ac) return; noise(0.03, 1500, 0.35); noise(0.02, 3200, 0.3, 0.11); if (!on) return;
       const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + 0.12; o.type = 'sine'; o.frequency.setValueAtTime(2400, t); o.frequency.exponentialRampToValueAtTime(9500, t + 0.6); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.022, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.75); o.connect(g).connect(out); o.start(t); o.stop(t + 0.8);
     },
