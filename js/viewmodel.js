@@ -29,7 +29,7 @@ const BREATH = { rate: [1.45, 3.5], deep: 2.2, uneven: 0.35, tire: 9, rest: 12 }
 // Camera shake. shot: a sharp jolt for every bullet (roll: tilt, jolt: up, down and sideways). walk: a slow sway with every step, in radians. aimed: how much of the jolt or sway is left while aiming (the tilt stays, it doesn't move your aim).
 const SHAKE = { shot: { roll: 0.58, jolt: 1.25, aimed: 0.6 }, walk: { roll: 0.0065, nod: 0.0065, aimed: 0.2, run: 1.6 } };
 // The green laser, from the right lens of the module (H key). beam: strength at the lens and at the dot, fading in between. dot: radius of the glow in retro pixels, close by and far away. dotLight: brightness of the whole dot, 1 = full. sway: how much the dot follows the movement of the gun.
-const LASER = { colour: [0.16, 1, 0.3], beam: [0.6, 0.0], dot: [5, 2], dotLight: 0.6, sway: 0.35 };
+const LASER = { colour: [0.16, 1, 0.3], beam: [0.6, 0.0], dot: [5, 2], dotLight: 0.6, sway: 0.35, kick: 0.35 };
 // Suppressor smoke. amount: how thick, aimed: share of that while aiming, so it doesn't hide the target.
 const SMOKE = { amount: 0.3, aimed: 0.4, puffs: 3, life: 0.9, wisp: 2.2 };
 // Switching fire mode: the front hand stays put and the back of the rifle bobs up a little as the thumb moves the selector.
@@ -220,8 +220,8 @@ function makeViewmodel(world, onHurt, blood, tex) {
     const far = shootRay(eye.position.toArray(), way.toArray()).t, want = (IR.power[0] + (IR.power[1] - IR.power[0]) * Math.min(1, far / 14)) * (1 - gun.low); torch.intensity += (want - torch.intensity) * 0.2;      // adapts softly when you look from near to far
   }
   function aimLaser(eye) {      // eye: the camera that shows the level
-    const small = gun.which === 'pistol', on = moduleOn('laser'); laser.beam.visible = laser.dot.visible = on; if (!on) return;
-    const { dir, flat, way } = gunWay(eye), hit = shootRay(eye.position.toArray(), way.toArray());
+    const small = gun.which === 'pistol', on = moduleOn('laser'); laser.beam.visible = laser.dot.visible = on; gun.point = null; if (!on) return;
+    const { dir, flat, way } = gunWay(eye), hit = shootRay(eye.position.toArray(), way.toArray()); if (gun.natural) gun.point = viewWay(hit.p.map((q, i) => q - [head.x, head.y, head.z][i]));      // the shots go to the dot, see fireOnce
     const end = [dir.x / flat * 4.5, dir.y / flat * 4.5, -4.5];
     root.updateWorldMatrix(true, true); const from = rigs[gun.which].localToWorld(new THREE.Vector3(...(small ? pistolLens : RIFLE.lens))), P = laser.beam.geometry.attributes.position; P.setXYZ(0, from.x, from.y, from.z); P.setXYZ(1, ...end); P.needsUpdate = true;
     const Q = laser.dot.geometry.attributes.position; Q.setXYZ(0, ...end); Q.needsUpdate = true; const gone = Math.min(1, gun.run * 1.15), show = 1 - gone * gone * (3 - 2 * gone); laser.dot.material.uniforms.show.value = show * LASER.dotLight; laser.dot.visible = show > 0 && hit.kind !== 'miss';      // the dot fades out as the gun swings into a sprint, and back in after
@@ -450,7 +450,8 @@ function makeViewmodel(world, onHurt, blood, tex) {
       if (!small) { if (looked) { const L = LOOK_AT; lookLeft(looked); root.position.x += L.gun[0] * seen; root.position.y += L.gun[1] * seen; root.position.z += L.gun[2] * seen; root.rotation.x += L.tip[0] * seen; root.rotation.y += L.tip[1] * seen; root.rotation.z += L.tip[2] * seen; } else moveLeft(t || broken || DRAW.hand * gun.low * (2 - gun.low)); }
       { const now = t; for (const b of small ? DIP.bumps : BUMPS) if (now && !(kept && b.last) && bumpT < b.at && now >= b.at) { bumpY.v += b.up * 0.6; bumpX.v += b.tip; bumpZ.v += b.roll; joltX.v += b.view; } bumpT = now;
         const w = tip * HANDLING * (1 - Math.max(0, now - 0.8) * 5), c = clock; root.position.y += bumpY.to(0, dt) + Math.sin(c * 9.1) * w * 0.12; root.rotation.x += bumpX.to(0, dt) + (Math.sin(c * 7.3) + Math.sin(c * 12.7 + 1) * 0.6) * w; root.rotation.z += bumpZ.to(0, dt) + (Math.sin(c * 6.1 + 2) + Math.sin(c * 11.3) * 0.6) * w * 1.4; root.rotation.y += Math.sin(c * 5.3 + 4) * w * 0.8; }
-      { const barrel = new THREE.Vector3(0, 0, -1).applyEuler(root.rotation), bx = Math.atan2(-barrel.x, -barrel.z) - aimTurn, by = Math.asin(barrel.y) - aimNod, loose = Math.max(run, gun.low, small ? Math.max(0, Math.min(1, dipX.x * 1.5)) : Math.max(tip, seen)), mix = (a, b) => a + (b - a) * loose; laserX = mix((bx - 0.05 * hip) * LASER.sway, bx); laserY = mix(by * LASER.sway, by); }      // ready: steady near your aim. Running, reloading or switching: exactly along the barrel
+      { const barrel = new THREE.Vector3(0, 0, -1).applyEuler(root.rotation), bx = Math.atan2(-barrel.x, -barrel.z) - aimTurn, by = Math.asin(barrel.y) - aimNod, loose = Math.max(run, gun.low, small ? Math.max(0, Math.min(1, dipX.x * 1.5)) : Math.max(tip, seen)), mix = (a, b) => a + (b - a) * loose; laserX = mix((bx - 0.05 * hip) * LASER.sway, bx); laserY = mix(by * LASER.sway, by);
+        if (gun.natural) { const less = 1 - LASER.kick; laserX += (bx + aimTurn - 0.05 * hip - jerk.x * less - laserX) * hip; laserY += (by + aimNod - kick * (tipUp[0] + tipUp[1] * hip) * less - laserY) * hip; } }      // ready: steady near your aim. Running, reloading or switching: exactly along the barrel. Natural laser (Dev setting): from the hip always along the barrel, while aiming as usual. Only LASER.kick of the recoil you see counts, or full auto would shoot over everybody's head
       if (life.over === 'lost') {     // the gun slips away, you hit the ground, then the gun clatters
         const was = dead; dead += dt; const g = Math.min(1, dead / DEATH.fall) ** 2; root.position.y -= g * 0.5; root.rotation.x -= g * 0.7; root.rotation.z += g * 0.9;
         if (was < DEATH.fall + 0.12 && dead >= DEATH.fall + 0.12) { noise(0.05, 2400, 0.4); noise(0.08, 900, 0.4, 0.03); }
