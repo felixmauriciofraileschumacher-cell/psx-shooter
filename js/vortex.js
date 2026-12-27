@@ -1,8 +1,9 @@
 // The sights you can put on the rifle (chosen in the menu). lift: how much higher the middle of the sight sits than an XPS straight on the rail, in metres (for the XPS that is the height of its quick-detach mount). The rifle drops by that much while aiming, so the red dot stays in the middle of the screen.
 // ahead: how much further forward on the rail it sits than the place where the XPS stood at first, in metres. While aiming, the rifle comes closer by the same amount, so the opening stays as large.
-const SIGHTS = { xps: { name: 'EOTECH XPS', lift: 0.01, ahead: 0.03 }, vortex: { name: 'Tube RD', lift: 0.007, ahead: 0.03 } };
+const SIGHTS = { xps: { name: 'EOTECH XPS', lift: 0.01, ahead: 0.03 }, vortex: { name: 'Tube RD', lift: -0.002, ahead: 0.03 } };
 
 const VORTEX_SIZE = 0.81;      // size of the Vortex compared to the real one: 1 = real
+const VORTEX_LOWER = 0.009;      // metres shorter legs than the real one: the middle of the tube sits 36 mm above the rail instead of 45 (20% lower, user's choice). Goes together with `lift` above
 
 // Glass for a sight. From behind (your side) almost clear, `front` is the colour of the coating that others see.
 function sightGlass(shape, z, front) {
@@ -10,7 +11,7 @@ function sightGlass(shape, z, front) {
   pane(0x90b8d0, 0.05); if (front) pane(front, 0.85).rotation.y = Math.PI; return g;
 }
 
-// Vortex red dot, measured from photos: a round tube on a riser with open sides. The origin is the middle of the tube, the front points along -z, the rail lies 0.045 below.
+// Vortex red dot, measured from photos: a round tube on a riser with open sides. The origin is the middle of the tube, the front points along -z, the rail lies 0.045 below (before VORTEX_LOWER).
 function makeVortex(root, material) {
   const g = new THREE.Group(), b = makeBuilder(material), { box, plate, limb, finish, V } = b, K = 'gunBlack', D = 'gunDark', S = 'gunSteel'; root.add(g); g.position.set(0, SIGHTS.vortex.lift, -SIGHTS.vortex.ahead);
   const both = f => { for (const s of [-1, 1]) f(s); }, circle = (r, n = 32) => Array.from({ length: n }, (_, i) => [Math.cos(i / n * 6.28319) * r, Math.sin(i / n * 6.28319) * r]);
@@ -84,8 +85,8 @@ function makeVortex(root, material) {
   knob(D, 'x', 0.0163, -0.0462, 0.001, 0.0034, 0.0033, 0.0005, 1.3, 12); knob(S, 'x', 0.0167, -0.0462, 0.001, 0.0017, 0.0016, 0.0003, 0.5, 6);      // right: screw
   finish(g);
 
-  // Overall size (VORTEX_SIZE). The middle of the tube stays where it is, so aiming doesn't change. The legs become longer to reach the smaller tube, and the clamp keeps its width because it has to fit the rail.
-  const k = VORTEX_SIZE, neck = -0.0213, clamp = -0.0388;
-  for (const o of g.children) { if (!o.isMesh) { o.scale.setScalar(k); continue; } const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i); P.setZ(i, P.getZ(i) * k); if (y > clamp - 0.0001) P.setX(i, P.getX(i) * k); P.setY(i, y >= neck ? y * k : y > clamp ? clamp + (y - clamp) / (neck - clamp) * (neck * k - clamp) : y); } }
+  // Overall size (VORTEX_SIZE). The middle of the tube stays where it is, so aiming doesn't change. The legs reach from the smaller tube to the clamp, which moves up by VORTEX_LOWER and keeps its width because it has to fit the rail.
+  const k = VORTEX_SIZE, neck = -0.0213, clamp = -0.0388, foot = clamp + VORTEX_LOWER;
+  for (const o of g.children) { if (!o.isMesh) { o.scale.setScalar(k); continue; } const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i); P.setZ(i, P.getZ(i) * k); if (y > clamp - 0.0001) P.setX(i, P.getX(i) * k); P.setY(i, y >= neck ? y * k : y > clamp ? foot + (y - clamp) / (neck - clamp) * (neck * k - foot) : y + VORTEX_LOWER); } }
   return g;
 }
