@@ -1,14 +1,16 @@
-// The sound of the "Extraction successful" screen: a distorted guitar riff with marching drums, ending on a chord that rings out.
-// Values to play with. riff: which one the game plays (march, heavy or victory). volume: loudness. dirt: how distorted the guitars are.
+// The sound of the "Extraction successful" screen: a distorted guitar riff with drums, ending on a chord that rings out.
+// Values to play with. riff: which one of RIFFS the game plays. volume: loudness. dirt: how distorted the guitars are.
 const SUCCESS = { riff: 'heavy', volume: 0.3, dirt: 26, hall: 1.8 };
-// Times count in sixteenth notes. chords: [start, length, semitones above low D, 1 = short and muted by the palm]. lead: [start, length, semitones]. end: start of the last chord, which rings for `ring` seconds
+// Times count in sixteenth notes. chords: [start, length, semitones above low D, 1 = short and muted by the palm]. end: start of the last chord, which rings for `ring` seconds
 const RIFFS = {
-  march: { bpm: 112, end: 16, ring: 3, chords: [[0, 2, 0], [2, 1, 0, 1], [3, 1, 0, 1], [4, 1, 0, 1], [5, 1, 0, 1], [6, 2, 3], [8, 1, 0, 1], [9, 1, 0, 1], [10, 2, 5], [12, 2, 3], [14, 2, 10], [16, 0, 0]], lead: [[16, 0, 24]],
-    kick: [0, 6, 8, 12, 16], snare: [2, 3, 4, 7, 8, 10, 11, 12, 13, 14, 14.5, 15, 15.5, 16] },
-  heavy: { bpm: 88, end: 14, ring: 3.4, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 3], [6, 1, 0, 1], [7, 1, 0, 1], [8, 3, 5], [11, 1, 0, 1], [12, 2, 1], [14, 0, 0]], lead: [],
+  heavy: { bpm: 88, end: 14, ring: 3.4, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 3], [6, 1, 0, 1], [7, 1, 0, 1], [8, 3, 5], [11, 1, 0, 1], [12, 2, 1], [14, 0, 0]],
     kick: [0, 3, 6, 7, 8, 11, 14], snare: [4, 12, 13, 13.5, 14] },
-  victory: { bpm: 120, end: 16, ring: 3.2, chords: [[0, 1, 0, 1], [1, 1, 0, 1], [2, 1, 0, 1], [3, 1, 0, 1], [4, 3, 8], [7, 1, 8, 1], [8, 1, 8, 1], [9, 1, 8, 1], [10, 4, 10], [14, 1, 10, 1], [15, 1, 10, 1], [16, 0, 12]], lead: [[4, 6, 27], [10, 6, 29], [16, 0, 31]],
-    kick: [0, 4, 8, 10, 16], snare: [0, 1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14, 14.5, 15, 15.5, 16] } };
+  // shorter proposals, to compare on sounds/listen-guns.html
+  short: { bpm: 88, end: 8, ring: 2.4, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 3], [6, 1, 0, 1], [7, 1, 1], [8, 0, 0]], kick: [0, 3, 6, 7, 8], snare: [4, 7, 7.5, 8] },
+  doom: { bpm: 64, end: 6, ring: 2.5, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 2, 1], [6, 0, 0]], kick: [0, 3, 4, 6], snare: [2, 5, 5.5, 6] },
+  hammer: { bpm: 78, end: 8, ring: 2.2, chords: [[0, 1, 0, 1], [1, 1, 0, 1], [2, 2, 3], [4, 1, 0, 1], [5, 1, 0, 1], [6, 2, 5], [8, 0, 0]], kick: [0, 1, 4, 5, 8], snare: [2, 6, 7, 7.5, 8] },
+  rise: { bpm: 74, end: 6, ring: 2.4, chords: [[0, 2, 0], [2, 1, 0, 1], [3, 1, 0, 1], [4, 2, 10], [6, 0, 12]], kick: [0, 2, 3, 6], snare: [4, 5, 5.5, 6] },
+  slam: { bpm: 60, end: 4, ring: 2, chords: [[0, 3, 0], [3, 1, 0, 1], [4, 0, 0]], kick: [0, 3, 4], snare: [2, 3.5, 4] } };
 // one plucked string (Karplus-Strong), added to the samples in `d`. from, to: seconds
 function pluck(d, sr, from, to, hz, loud, muted) {
   const soft = muted ? 0.5 : 0.16, total = sr / hz - soft, n = Math.floor(total - 0.2), frac = total - n, ap = (1 - frac) / (1 + frac), line = new Float32Array(n), keep = 10 ** (-3 / (hz * (muted ? 0.28 : 12))), pick = Math.max(1, Math.round(n * 0.14)), raw = new Float32Array(n);
@@ -29,7 +31,6 @@ function playSuccess(ac, out, name = SUCCESS.riff) {
   for (const s of [-1, 1]) {      // the same riff played twice, left and right, never exactly alike
     const d = new Float32Array(Math.round(length * sr)); for (const [at, len, up, muted] of R.chords) { const from = at * step + Math.random() * 0.007, to = len ? (at + len) * step : length; [0, 7, 12].forEach((k, i) => pluck(d, sr, from + i * 0.004, to, 73.42 * 2 ** ((up + k) / 12 + s * 0.0022), [0.2, 0.16, 0.1][i], muted)); } amp(d, s * 0.75, 0.24);
   }
-  if (R.lead.length) { const d = new Float32Array(Math.round(length * sr)); for (const [at, len, up] of R.lead) pluck(d, sr, at * step, len ? (at + len) * step : length, 73.42 * 2 ** (up / 12), 0.3); amp(d, 0, 0.13); }
   const hit = (sec, make) => { const b = ac.createBuffer(1, Math.round(sec * sr), sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = make(i / sr); return b; }, noise = () => Math.random() * 2 - 1;
   const kick = hit(0.45, t => Math.sin(6.283 * (50 * t + 5.5 * (1 - Math.exp(-t * 28)))) * Math.exp(-t * 9) + noise() * Math.exp(-t * 260) * 0.4), snare = hit(0.28, t => noise() * Math.exp(-t * 17) * 0.75 + Math.sin(6.283 * 195 * t) * Math.exp(-t * 28) * 0.6), crash = hit(2.4, t => noise() * Math.exp(-t * 2.2) * Math.min(1, t * 400));
   for (const at of R.kick) play(kick, at * step, gain(at === R.end ? 0.95 : 0.7)); for (const at of R.snare) play(snare, at * step + Math.random() * 0.005, filter('highpass', 160), filter('lowpass', 7500), gain(at === R.end ? 0.6 : at % 4 ? 0.2 + 0.012 * at : 0.42));
