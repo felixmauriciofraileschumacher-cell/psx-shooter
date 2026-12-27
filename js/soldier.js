@@ -77,8 +77,7 @@ function makeSoldier(scene, material) {
 }
 
 // The skin: a list of { name: texture, geometry }. Modelled facing +z with the right side at -x, and turned around at the end, because you look along -z
-// more: adds parts before it is finished, for the whole body in operator.js
-function shapeSoldier(more) {
+function shapeSoldier() {
   const { hips: H, thigh: L1, shin: L2, ankle: ANKLE, wide } = SOLDIER, tool = skinTools(SOLDIER.light), { V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, pouch, band, chain, creases, finish } = tool;
   const HIPS = 0, CHEST = 1, hipY = H - 0.03, kneeY = hipY - L1, cloth = 'camoDesert', gear = 'carrier', black = 'gunBlack', SQ = 0.84;
   const bodyW = p => { const k = ease((p.y - H + 0.01) / 0.16); return [[HIPS, 1 - k], [CHEST, k]]; }, at = (y = 0) => new THREE.Matrix4().makeTranslation(0, H + y, 0);
@@ -100,7 +99,7 @@ function shapeSoldier(more) {
   column(gear, [[0.125, 0.162, 0.114, 0, 0.002, 0.6], [0.13, 0.176, 0.126, 0, 0.002, 0.9], [0.2, 0.181, 0.129, 0, 0.003, 0.95], [0.285, 0.192, 0.131, 0, 0.002, 1], [0.29, 0.176, 0.116, 0, 0.002, 0.7]], 24, { square: SQ, sub: 1, push: (a, y) => 0.0015 * Math.sin(a * 11) });
   const plate = (z, k) => column(gear, [[0.1, 0.116, 0.018, 0, z, 0.6], [0.108, 0.13, 0.027, 0, z, 0.85], [0.14, 0.139, 0.031, 0, z, 0.95], [0.34, 0.139, 0.031, 0, z, 1], [0.375, 0.128, 0.03, 0, z * 0.985, 1.03], [0.425, 0.1, 0.026, 0, z * 0.95, 1.06], [0.434, 0.09, 0.016, 0, z * 0.94, 0.9]], 16, { square: 0.42, sub: 1, cap0: 0.5, cap1: 1, shape: p => { p.z -= p.x * p.x * 1.5 * k; } });
   plate(0.128, 1); plate(-0.13, -1);
-  for (const z of [1, -1]) for (const y of z > 0 ? [0.33] : [0.16, 0.24, 0.32, 0.36]) band(gear, (more ? [-0.108, -0.06, 0, 0.06, 0.108] : [-0.125, -0.06, 0, 0.06, 0.125]).map(x => V(x, y, z * (0.1625 - x * x * 1.5))), 0.0125, 0.0022, 1.16);      // sewn webbing; narrower on the whole body, where you can see its ends
+  for (const z of [1, -1]) for (const y of z > 0 ? [0.33] : [0.16, 0.24, 0.32, 0.36]) band(gear, [-0.125, -0.06, 0, 0.06, 0.125].map(x => V(x, y, z * (0.1625 - x * x * 1.5))), 0.0125, 0.0022, 1.16);      // sewn webbing
   const rest = (x, y, way, off = 0.007) => { const [, w, d, , z] = trunkAt(y); return V(x, y, z + way * (d * Math.max(0, 1 - (Math.abs(x) / w) ** (2 / SQ)) ** (SQ / 2) + off)); };      // a spot on the front (1) or back (-1) of the shirt
   both(s => {
     band(gear, [V(s * 0.074, 0.38, 0.146), rest(s * 0.08, 0.44, 1, 0.012), rest(s * 0.086, 0.482, 1), V(s * 0.09, 0.516, -0.016), rest(s * 0.086, 0.482, -1), rest(s * 0.08, 0.44, -1, 0.012), V(s * 0.074, 0.37, -0.15)], 0.027, 0.0075, 1.08);
@@ -172,6 +171,5 @@ function shapeSoldier(more) {
     net('bootSole', 40, 3, (u, v, i, j) => { const a = (u - 0.5) * TAU, z = 0.055 + Math.cos(a) * 0.148, w = 0.0525 - 0.0125 * hill(z - 0.02, 0.05) - 0.006 * clamp(-z * 14), lug = j < 2 && i % 40 % 2 ? 0.0035 : 0, k = [0.93, 1, 1, 0.94][j], arch = 0.009 * hill(z - 0.005, 0.026) * (j < 2 ? 1 : 0), toe = 0.009 * ease((z - 0.14) / 0.07); return { p: V(cx + z * lean + pow(Math.sin(a), 0.8) * (w * k - lug), [0, 0.004, 0.028, 0.035][j] + arch + toe * (1 - j * 0.15), 0.055 + (z - 0.055) * k - Math.cos(a) * lug), uv: [u * 0.7, [0, 0.004, 0.028, 0.035][j]], s: [0.5, 0.75, 1.1, 0.9][j] }; }, { cap0: 0.4, cap1: 0.8 });
   });
 
-  if (more) more({ tool, trunkAt, bodyAt, slab, cord, bodyW });
   return finish().map(o => { for (const k of ['position', 'normal']) { const A = o.geometry.attributes[k]; for (let i = 0; i < A.count; i++) { A.setX(i, -A.getX(i)); A.setZ(i, -A.getZ(i)); } } o.geometry.boundingSphere.center.z *= -1; return o; });
 }
