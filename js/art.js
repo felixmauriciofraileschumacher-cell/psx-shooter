@@ -15,10 +15,10 @@ const TIMES = {
     lamp: 0xffc890, lampPower: 0.7, gatePower: 0, window: 0xffa850, windowPower: 0, pane: 0x4c7aff, dusk: 0xdce4ec, duskPower: 0.9, halo: [0.35, 0], fire: 0.45, base: 0.6, gun: 1.35, gunSun: 0xffe8c8,
   },
 };
-// What the Test look (Dev setting) changes in both: thick grey fog, a dim sky that sinks into it, little light from everywhere. veil: how much of the painted sky is left. People still stand out at 16 m, as far as enemies see.
+// What the Test look (Dev setting) changes: the same light, only dimmer. The night is dark already and stays as it is.
 const BLEAK = {
-  night: { fog: 0x343537, fogNear: 2, fogFar: 34, sky: 0xb4bcc8, bounce: 0x5c5e64, ambient: 0.34, sun: 0x9aa0aa, sunPower: 0.34, veil: 0.12, dusk: 0x8c9098 },
-  day: { fog: 0x80807c, fogNear: 1, fogFar: 36, sky: 0xc4c8cc, bounce: 0x74726c, ambient: 0.4, sun: 0xe4e6e8, sunPower: 0.55, veil: 0.12, dusk: 0xdcdfe2, duskPower: 0.6, lampPower: 1.2, halo: [0.6, 0], fire: 0.9, gun: 0.8, gunSun: 0xe4e6e8 },
+  night: {},
+  day: { fog: 0x7c7567, ambient: 0.54, sunPower: 0.8, skyLight: 0.66, duskPower: 0.65, lampPower: 0.95, halo: [0.5, 0], base: 0.45, gun: 1 },
 };
 function makeArt(scene) {
   const tex = makeTextures(), cache = {}, mats = {};
@@ -317,20 +317,9 @@ function makeArt(scene) {
   sun.castShadow = true; sun.shadow.mapSize.setScalar(LIGHT ? LIGHT.sun : 2560); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -41, right: 41, top: 37, bottom: -37, near: 1, far: 115 });
   // --- time of day: only colours and strengths change, so switching is instant ---
   let T = TIMES.night, shadows = null; const toSun = [0, 1, 0];
-  const veils = {};      // Test look: the painted sky with fog over it, made when first needed
-  function veiled(t) {
-    if (veils[t.picture]) return veils[t.picture]; const from = tex[t.picture], c = document.createElement('canvas'); c.width = from.image.width; c.height = from.image.height; const g = c.getContext('2d');
-    g.drawImage(from.image, 0, 0); g.globalAlpha = 1 - t.veil; g.fillStyle = '#' + new THREE.Color(t.fog).getHexString(); g.fillRect(0, 0, c.width, c.height);
-    const out = veils[t.picture] = from.clone(); out.source = new THREE.Source(c); out.needsUpdate = true; return out;
-  }
-  let foggy = false;      // is the fog over the sky now? Not through the night vision goggles, where a grey sky would glare
-  function paintSky() {
-    foggy = !!PSX.bleak.value && !night.level.value; dome.material.map = foggy ? veiled(T) : tex[T.picture]; dome.material.color.setScalar(foggy ? 1 : T.skyLight);
-    lid.material.color.set(T.top); if (foggy) lid.material.color.lerp(new THREE.Color(T.fog), 1 - T.veil); else lid.material.color.multiplyScalar(T.skyLight);
-  }
   function setTime(name) {
-    const bleak = PSX.bleak.value; T = bleak ? { ...TIMES[name], ...BLEAK[name] } : TIMES[name]; const lit = (l, colour, power) => { l.color.set(colour); l.intensity = power; };
-    scene.fog.color.set(T.fog); scene.fog.near = T.fogNear; scene.fog.far = T.fogFar; scene.background.set(T.fog); paintSky();
+    T = PSX.bleak.value ? { ...TIMES[name], ...BLEAK[name] } : TIMES[name]; const lit = (l, colour, power) => { l.color.set(colour); l.intensity = power; };
+    scene.fog.color.set(T.fog); scene.fog.near = T.fogNear; scene.fog.far = T.fogFar; scene.background.set(T.fog); dome.material.map = tex[T.picture]; dome.material.color.setScalar(T.skyLight); lid.material.color.set(T.top).multiplyScalar(T.skyLight);
     air.color.set(T.sky); air.groundColor.set(T.bounce); air.intensity = T.ambient; lit(sun, T.sun, T.sunPower); sun.position.set(...T.sunFrom.map((v, i) => v * 2.1 + [6, 0, -3.5][i])); sun.shadow.needsUpdate = true; if (shadows) shadows.again(); new THREE.Vector3(...T.sunFrom).normalize().toArray(toSun);
     for (const l of lamps) lit(l, T.lamp, T.lampPower); for (const l of gates) lit(l, T.lamp, T.gatePower); for (const l of panes) lit(l, T.window, T.windowPower); for (const [l, k] of openings) lit(l, T.dusk, T.duskPower * k);
     mat('window').color.set(T.pane); glow.opacity = T.halo[0]; gateGlow.opacity = T.halo[1]; gateBulb.color.set(T.gatePower ? 0xffe2a8 : 0x8a8470);
@@ -354,7 +343,7 @@ function makeArt(scene) {
   }
   LEVEL.doors.forEach(door);
   let frames = 0; sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;      // the faint sun shadows are redrawn every third frame, which saves a lot of time
-  function update(time) { if (foggy !== (!!PSX.bleak.value && !night.level.value)) paintSky(); const f = Math.floor(time * 12), n = k => Math.abs(Math.sin(f * 12.9 + k * 4.1) * 437.5) % 1; flames.forEach((m, i) => { m.scale.set((n(i) < 0.5 ? -1 : 1) * (0.8 + n(i + 2) * 0.35), 0.8 + n(i + 4) * 0.4, 1); m.position.y = 0.85 + 0.5 * m.scale.y; }); fireLight.intensity = (1.1 + n(9) * 0.6) * T.fire; if (!LIGHT || frames % 3 === 1) refreshLamps(time); if (frames++ % (LIGHT ? LIGHT.every : 3) === 0) sun.shadow.needsUpdate = true; }
+  function update(time) { const f = Math.floor(time * 12), n = k => Math.abs(Math.sin(f * 12.9 + k * 4.1) * 437.5) % 1; flames.forEach((m, i) => { m.scale.set((n(i) < 0.5 ? -1 : 1) * (0.8 + n(i + 2) * 0.35), 0.8 + n(i + 4) * 0.4, 1); m.position.y = 0.85 + 0.5 * m.scale.y; }); fireLight.intensity = (1.1 + n(9) * 0.6) * T.fire; if (!LIGHT || frames % 3 === 1) refreshLamps(time); if (frames++ % (LIGHT ? LIGHT.every : 3) === 0) sun.shadow.needsUpdate = true; }
   update(0);
   // how much direct light reaches a spot, and how much of it is warm. Walls and closed doors block it. Used for the gun and hands
   const points = []; scene.traverse(o => { if (o.isPointLight) points.push(o); });
