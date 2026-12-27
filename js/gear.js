@@ -2,7 +2,7 @@
 // KS-1: 13.7" barrel. KS-3: the same rifle with a shorter barrel and handguard. The SR-25 is a longer relative with its own front, magazine and scope (sr25.js). The MCX has its own body in mcx.js and shares the sights, magazine, pistol grip and hands. Both rifle and sight (xps or vortex, SIGHTS in vortex.js) are chosen in the menu; these are the standard ones.
 const GEAR = { rifle: 'KS-1', sight: 'xps', handguard: { 'KS-1': 0.324, 'KS-3': 0.268, 'SR-25': 0.375 }, bodyBack: 0.33 };      // metres; how far the body sits behind your eyes
 const RIFLE = { bore: -0.069, front: -0.07 };      // the origin is the centre of the sight, the barrel points along -z
-const DBAL_SIZE = 0.8, DBAL_AHEAD = 0.0172;      // the laser module on the KS rifles. Size: 1 = as first built (user's choice: 20% smaller). Ahead: metres further forward than right in front of the thumb, so it ends level with the front of the rail (user's choice)
+const DBAL_SIZE = 0.88, DBAL_AHEAD = 0.0101;      // the laser module on the KS rifles. Size: 1 = as first built (user's choice: first 20% smaller, then 10% bigger again). Ahead: metres further forward than right in front of the thumb, so it ends level with the front of the rail (user's choice)
 const RAIL_TEETH = 0.068;      // no teeth on the rail behind this point
 const KS_BORE = RIFLE.bore, rifleLength = kind => { const m = kind === 'MCX'; GEAR.rifle = kind; RIFLE.bore = m ? MCX.bore : KS_BORE; RIFLE.port = m ? MCX.port : -0.01; RIFLE.guard = m ? MCX.back - MCX.long : RIFLE.front - GEAR.handguard[kind]; RIFLE.muzzle = RIFLE.guard - (m ? MCX.tip : kind === 'SR-25' ? 0.125 * SR.suppressor : 0.125); }; rifleLength(GEAR.rifle);
 
