@@ -72,7 +72,11 @@ else {
     for (const b of document.querySelectorAll(`input[name=${name}]`)) { b.checked = b.value === v; b.onchange = () => { use(b.value); try { localStorage.setItem(key, b.value); } catch { /* storage off */ } }; } };
   // the tip about night vision: shown for the first seconds of a mission at night, then it fades out. Pressing N hides it at once
   const NIGHT_HINT = { show: 6, fade: 0.8 }; let atNight = false, usedNight = false;
-  choice('time', 'time', 'day', TIMES, v => { atNight = v === 'night'; art.setTime(v); hawk.setTime(v); goggles.setHaze(scene.fog.color); });
+  const setTime = v => { atNight = v === 'night'; art.setTime(v); hawk.setTime(v); goggles.setHaze(scene.fog.color); };
+  // the Test look under Dev: grey fog and nearly no colour, see BLEAK_GRADE in js/psx.js and BLEAK in js/art.js
+  const bleak = $('bleak'); try { bleak.checked = localStorage.getItem('testLook') === '1'; } catch { /* storage off */ } PSX.bleak.value = +bleak.checked;
+  bleak.onchange = () => { PSX.bleak.value = +bleak.checked; setTime(atNight ? 'night' : 'day'); size(); try { localStorage.setItem('testLook', bleak.checked ? '1' : '0'); } catch { /* storage off */ } };
+  choice('time', 'time', 'day', TIMES, setTime);
   // the same choice below the Play button, on the start screen only. Both switches always show the same
   for (const b of document.querySelectorAll('input[name=start-time]')) { const dev = document.querySelector(`input[name=time][value=${b.value}]`); b.checked = dev.checked; b.onchange = () => dev.click(); dev.addEventListener('change', () => { b.checked = dev.checked; }); }
   // --- what you see in the XPS: classic = the EOTech's ring, dot and side lines, dot = only the dot. XPS_RING: radius of the ring as a share of the picture height, with the eye 24 cm away; it keeps its size compared with the glass ---
@@ -80,7 +84,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'wobble', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'testLook', 'wobble', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });
@@ -231,7 +235,7 @@ else {
   // retro: PSX.lines lines like a PS2, shown like on an old tube TV (js/crt.js), which fills the whole canvas. viewport: as many lines as the window is high. The display (texts and dots) always keeps the retro size and lies centred on top.
   const RESOLUTIONS = { retro: sharp => { const q = Math.max(1, innerHeight * sharp / PSX.lines), whole = Math.round(q); return Math.abs(q / whole - 1) < 0.04 ? whole : q; }, viewport: sharp => Math.max(1, Math.round(sharp)) }; let resolution = 'retro';
   const size = () => {      // sizes are always odd, so the crosshair has an exact middle pixel
-    const sharp = devicePixelRatio || 1, k = Math.max(1, Math.round(innerHeight * sharp / PSX.text)), n = RESOLUTIONS[resolution](sharp), fit = q => [Math.ceil(innerWidth * sharp / q) | 1, Math.ceil(innerHeight * sharp / q) | 1], [w, h] = fit(k), [W, H] = fit(n), px = q => q / sharp + 'px'; PSX.fine = k / n; PSX.dots.value = Math.max(1, Math.round(k / n));
+    const sharp = devicePixelRatio || 1, k = Math.max(1, Math.round(innerHeight * sharp / PSX.text)), n = RESOLUTIONS[resolution](sharp), fit = q => [Math.ceil(innerWidth * sharp / q) | 1, Math.ceil(innerHeight * sharp / q) | 1], [w, h] = fit(k), [W, H] = fit(n), px = q => q / sharp + 'px'; PSX.fine = k / n; PSX.dots.value = Math.max(1, Math.round(k / n)) * (PSX.bleak.value ? BLEAK_GRADE.dots : 1);
     const tv = resolution === 'retro', OW = tv ? Math.round(W * n) : W, OH = tv ? Math.round(H * n) : H; renderer.setPixelRatio(1); renderer.setSize(OW, OH, false); crt.size(tv, W, H, OW, OH, [Math.round((W * n - w * k) / 2), Math.round((H * n - h * k) / 2), k]); tvMenu(); document.documentElement.classList.toggle('retro', tv); Object.assign(renderer.domElement.style, { width: px(tv ? OW : W * n), height: px(tv ? OH : H * n), imageRendering: 'pixelated' }); if (hud.canvas.width !== w) hud.canvas.width = w; if (hud.canvas.height !== h) hud.canvas.height = h; Object.assign(hud.canvas.style, { width: px(w * k), height: px(h * k), left: px(Math.round((W * n - w * k) / 2)), top: px(Math.round((H * n - h * k) / 2)) }); camera.aspect = W / H; camera.updateProjectionMatrix();
     document.documentElement.style.setProperty('--text', 10 * k / sharp * hudScale(h) + 'px'); placeMenu();
     if (touch) { touch.size(); touchSide = Math.round(touch.side * sharp / k); }
