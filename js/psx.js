@@ -1,6 +1,6 @@
 // The look of the game: PlayStation 2 models with some PlayStation 1 roughness, by choice: wobble, blocky textures and a dither pattern.
-// lines: picture height with the Retro resolution, the same as most PS2 games. text: about how many lines the display (texts and dots) has, at any resolution. fine: how many times finer the picture is than the display, set in main.js. dots: size of the dither dots in picture pixels, so the pattern stays about as large in both resolutions. grid: how coarsely corners snap, lower = more wobble. warp: texture warping, 0 = correct, 1 = as strong as on the PS1. levels: brightness steps per colour, fewer = a stronger dither pattern.
-const PSX = { lines: 448, text: 560, fine: 1, dots: { value: 1 }, grid: [267, 150], warp: 0.55, levels: 22 };
+// lines: picture height with the Retro resolution, the same as most PS2 games. text: about how many lines the display (texts and dots) has, at any resolution. fine: how many times finer the picture is than the display, set in main.js. dots: size of the dither dots in picture pixels, so the pattern stays about as large in both resolutions. grid: how coarsely corners snap, lower = more wobble. warp: texture warping, 0 = correct, 1 = as strong as on the PS1. levels: brightness steps per colour, fewer = a stronger dither pattern. wobble, bend: 1 or 0, the Dev settings Wobble and Texture warp switch both off without rebuilding anything.
+const PSX = { lines: 448, text: 560, fine: 1, dots: { value: 1 }, grid: [267, 150], warp: 0.55, levels: 22, wobble: { value: 1 }, bend: { value: 1 } };
 // The colour treatment of the whole picture. contrast: 0 = flat, 1 = harsh. colour: how much colour is left (red: the same for reds). tint: the cast everything leans towards. haze: the colour of the deepest shadows, 0 to 1.
 const GRADE = { contrast: 0.22, colour: 0.68, red: 0.66, tint: [1.03, 0.99, 0.95], haze: [0.012, 0.013, 0.019] };
 // The PSX look, built into every material: corners snap to a coarse grid, textures warp a little, colours are cut to a few steps with a dither pattern.
@@ -9,7 +9,7 @@ if (window.THREE) {
   const grid = PSX.grid;
   C.project_vertex += `
 #if ! defined( NO_SNAP )
-  if (projectionMatrix[3][3] == 0.0 && gl_Position.w > 0.05) {
+  if (wobble > 0.5 && projectionMatrix[3][3] == 0.0 && gl_Position.w > 0.05) {
     gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(${f(grid[0])}, ${f(grid[1])}) + 0.5) / vec2(${f(grid[0])}, ${f(grid[1])}) * gl_Position.w;
 #if defined( LAMBERT ) && ! defined( NO_SLIDE )
     // the corner moved on screen, so slide it along its own surface: its depth stays right and nearby surfaces can't swap order
@@ -24,16 +24,17 @@ if (window.THREE) {
   vWarp = vec3(vUv * gl_Position.w, gl_Position.w);
 #endif`;
   C.uv_pars_vertex += '\n#if defined( USE_UV ) && ! defined( UVS_VERTEX_ONLY )\nvarying vec3 vWarp;\n#endif';
-  C.uv_pars_fragment += '\n#if defined( USE_UV ) && ! defined( UVS_VERTEX_ONLY )\nvarying vec3 vWarp;\n#endif';
+  C.uv_pars_fragment += '\n#if defined( USE_UV ) && ! defined( UVS_VERTEX_ONLY )\nvarying vec3 vWarp;\nuniform float bend;\n#endif';
+  for (const s of Object.values(THREE.ShaderLib)) if (s.vertexShader.includes('#include <project_vertex>')) s.vertexShader = 'uniform float wobble;\n' + s.vertexShader;
   swap('map_fragment', 'texture2D( map, vUv )', `texture2D( map,
 #ifdef NO_SNAP
  vUv
 #else
- mix( vUv, vWarp.xy / vWarp.z, ${f(PSX.warp)} )
+ mix( vUv, vWarp.xy / vWarp.z, ${f(PSX.warp)} * bend )
 #endif
  )`);
   C.dithering_pars_fragment += '\nuniform float night, dots;';
-  THREE.Material.prototype.onBeforeCompile = function (shader) { shader.uniforms.night = night.level; shader.uniforms.dots = PSX.dots; };      // shared by all materials, see js/night.js
+  THREE.Material.prototype.onBeforeCompile = function (shader) { shader.uniforms.night = night.level; shader.uniforms.dots = PSX.dots; shader.uniforms.wobble = PSX.wobble; shader.uniforms.bend = PSX.bend; };      // shared by all materials, see js/night.js
   C.dithering_fragment = `
   if (night < 0.5) {      // with night vision on, js/night.js does the colours
     vec3 q = gl_FragColor.rgb; float grey = dot(q, vec3(0.3, 0.59, 0.11));

@@ -156,7 +156,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   let reach = null; const palm = { p: new THREE.Vector3(), q: new THREE.Quaternion(), f: null }, gunP = new THREE.Vector3(), gunQ = new THREE.Quaternion(), rootInv = new THREE.Matrix4(), handM = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
   const angles = name => [0, 1, 2, 3, 4].map(i => bent(name, i)), blend = (a, b, s) => a.map((l, i) => l.map((v, k) => v + (b[i][k] - v) * s));
   const busy = () => gun.reloading || gun.checking || gun.next || gun.low > 0.3 || life.over === 'lost' || gun.aim > 0.3;
-  function reachOut(kind) { if (busy()) return; reach = { ...REACH[kind], kind, t: 0, hold: 1, cut: false, from: reach ? { p: palm.p.clone(), q: palm.q.clone(), f: palm.f } : null }; }
+  function reachOut(kind) { if (busy()) return; reach = { ...REACH[kind], kind, t: 0, hold: 1, cut: false, from: reach && palm.f ? { p: palm.p.clone(), q: palm.q.clone(), f: palm.f } : null }; }
   function reaching(dt, small) {
     folder.visible = false; if (!reach) return 0; const R = reach; R.t += dt / R.time; if (busy() || pullT > 0) R.cut = true; if (R.cut) R.hold -= dt / REACH.back; if (R.t >= 1 || R.hold <= 0) { reach = null; if (small) lend(false); else if (!gun.reloading && !gun.checking && !gun.next) moveLeft(0); return 0; }
     const ease = v => v * v * (3 - 2 * v); root.updateMatrix(); rootInv.copy(root.matrix).invert();
