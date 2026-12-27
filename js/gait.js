@@ -24,7 +24,8 @@ const walkBody = (() => {
     const c = Math.cos(t.rot), s = Math.sin(t.rot), belt = (t.belt || 0) * dt;      // belt: walking on the spot, for the model viewer
     if (dt > 0) {
       const k = 1 - Math.exp(-12 * dt), was = g.vx * s + g.vz * c; g.vx += ((t.x - g.x + belt * s) / dt - g.vx) * k; g.vz += ((t.z - g.z + belt * c) / dt - g.vz) * k; g.push += ((g.vx * s + g.vz * c - was) / dt - g.push) * (1 - Math.exp(-7 * dt));
-      g.x = t.x; g.z = t.z; const y = slope(t, g, s, c); spring(g, 'y', y, 14, dt);      // on stairs: the slope, not every single step if (belt) for (const f of g.feet) for (const p of [f, f.air]) if (p) { p.x -= belt * s; p.z -= belt * c; }
+      g.x = t.x; g.z = t.z; const y = slope(t, g, s, c); spring(g, 'y', y, 14, dt);
+      if (belt) for (const f of g.feet) for (const p of [f, f.air]) if (p) { p.x -= belt * s; p.z -= belt * c; }
     }
     g.y = clamp(g.y, t.y - 0.75, t.y + 0.75); t.rise = g.y - t.y;      // on stairs the body follows a little later. js/weapon.js moves the places you can hit along with it
     const speed = Math.hypot(g.vx, g.vz), going = speed > 0.25, on = ease(speed / 0.8), fx = speed > 0.01 ? g.vx / speed : s, fz = speed > 0.01 ? g.vz / speed : c;
