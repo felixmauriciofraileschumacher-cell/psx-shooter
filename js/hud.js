@@ -5,24 +5,8 @@ const hudScale = h => innerHeight / h * 9 >= 13 ? 1 : 2;      // game pixels per
 const KEYBINDS = { title: 'Keybinds. [K] to Hide', row: 15, list: [['W A S D', 'Move'], ['Shift', 'Sprint'], ['C', 'Crouch'], ['Q E', 'Lean'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['R', 'Reload'], ['Hold R', 'Check ammo'], ['1 2', 'Rifle, pistol'], ['Z', 'Semi, auto'], ['H or MMB', 'Laser'], ['N', 'Night vision'], ['G', 'IR flashlight'], ['F', 'Interact'], ['L', 'Restart'], ['Esc', 'Pause']] };
 // half: half the width of the compass in letter pixels
 const COMPASS = { half: 135, perDegree: 1.5, green: '#4cd07d' };
-// The noise icon (icons/noise-a-outline.svg): this action is loud and enemies hear it. # is a pixel
-const NOISE = [
-  '................#',
-  '........#......#.',
-  '......###...#.#..',
-  '....##..#..#.#...',
-  '####....#.#......',
-  '#..#....#........',
-  '#..#....#...#...#',
-  '#..#....#..#.#.#.',
-  '#..#....#.#...#..',
-  '#..#....#........',
-  '####....#.#......',
-  '....##..#..#.#...',
-  '......###...#.#..',
-  '........#......#.',
-  '................#',
-];
+// The broken lock (icons/break-in-solid.svg), the same icon as on the touch button. # is a pixel
+const LOCK = ['.....#####...#.', '....##...##.#..', '....##...##....', '....##...#..##.', '....##.........', '....##....#....', '..#####.#####..', '..#####.#####..', '..####.######..', '..###.#######..', '..####..#####..', '..######.####..', '..#####.#####..', '..####.######..', '...............'];
 function makeHud() {
   const cv = document.createElement('canvas'); let g = cv.getContext('2d'); cv.id = 'hudpic'; let was = '';
   const width = (t, s) => [...t].reduce((n, c) => n + ((LETTERS[c] || LETTERS['?']).length + 1) * s, -s);
@@ -59,7 +43,7 @@ function makeHud() {
   // Text uses one game pixel per letter pixel. It only doubles when capitals would be under 13 points high on the screen (small, non-Retina windows).
   return {
     canvas: cv, mark, drawn: 0,      // drawn: goes up whenever the picture changes
-    // v: { side: extra distance to the left and right edge in game pixels, ring: radius of the EOTech ring as a share of the picture height, 0 = only the dot, keys: which list of keybinds to show ('all', 'scope') or false, health, hurtBad, count, mode, ammo, prompt: [key, action, and for keys you hold: progress 0 to 1 or null, second line, true: show the noise icon] or null, warn: red text on the right { text, up: top of the gun's picture in pixels from the bottom, or 0 } or null, look: while you look at the magazine [bullets in it, bullets in total, x, y: its top on the picture, 0 to 1] or null, dot: 0 to 1, sight: extra sideways offset or null, night: night vision on (the sight's dot turns green), tv: the sight's dot and ring go to mark instead, way: compass to the exit { look, exit: angles clockwise from north, far: metres } or null, from: angle, hurt: 0 to 1 }
+    // v: { side: extra distance to the left and right edge in game pixels, ring: radius of the EOTech ring as a share of the picture height, 0 = only the dot, keys: which list of keybinds to show ('all', 'scope') or false, health, hurtBad, count, mode, ammo, prompt: [key, action, and for keys you hold: progress 0 to 1 or null, second line, true: show the broken lock] or null, warn: red text on the right { text, up: top of the gun's picture in pixels from the bottom, or 0 } or null, look: while you look at the magazine [bullets in it, bullets in total, x, y: its top on the picture, 0 to 1] or null, dot: 0 to 1, sight: extra sideways offset or null, night: night vision on (the sight's dot turns green), tv: the sight's dot and ring go to mark instead, way: compass to the exit { look, exit: angles clockwise from north, far: metres } or null, from: angle, hurt: 0 to 1 }
     draw(v) {
       const now = JSON.stringify(v) + cv.width + cv.height; if (now === was) return; was = now; this.drawn++;
       const w = cv.width, h = cv.height, m = Math.round(h / 45) + 1, big = hudScale(h), white = '#e8e8e8', in1 = m + (v.side || 0); g.clearRect(0, 0, w, h);      // in1: distance to the left and right edge, more on phones with rounded corners
@@ -70,10 +54,10 @@ function makeHud() {
       if (v.keys) { let list = keyList(big, v.keys); if (list.height > h - 6 * m - 18 * big) list = keyList(1, v.keys); g.drawImage(list, m, Math.round((h - list.height) / 2)); }
       if (v.way) compass(v.way, w >> 1, m, big);
       if (v.prompt) {      // the key to press, inside a square like a key on a keyboard, then what it does
-        const [key, what, held, place, loud] = v.prompt, icon = loud ? (NOISE[0].length + 8) * big : 0, long = icon + Math.max(width(what, big), place ? width(place, big) : 0), ring = held == null ? 0 : 3 * big, kw = width(key, big), side = Math.max(23 * big, kw + 14 * big), box = side + (side - kw) % (2 * big), gap = 10 * big, x = Math.round((w - box - ring * 2 - gap - long) / 2) + ring, y = Math.round(h * 0.6), top = y - 7 * big;
+        const [key, what, held, place, loud] = v.prompt, icon = loud ? (LOCK[0].length + 8) * big : 0, long = icon + Math.max(width(what, big), place ? width(place, big) : 0), ring = held == null ? 0 : 3 * big, kw = width(key, big), side = Math.max(23 * big, kw + 14 * big), box = side + (side - kw) % (2 * big), gap = 10 * big, x = Math.round((w - box - ring * 2 - gap - long) / 2) + ring, y = Math.round(h * 0.6), top = y - 7 * big;
         square(x, top, box, big, white);
         text(key, x + Math.round((box - kw) / 2 / big) * big, y, white, big); const from = x + box + ring + gap + icon; text(what, from, place ? top : y, white, big); if (place) text(place, from, top + 14 * big, '#e8e8e899', big, '#0000006a');      // two lines, exactly as high as the key
-        if (loud) for (const [d, col] of [[big, '#000000b0'], [0, white]]) { g.fillStyle = col; NOISE.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(from - icon + i * big + d, top + (4 + j) * big + d, big, big); }); }      // before the text, halfway up the key
+        if (loud) for (const [d, col] of [[big, '#000000b0'], [0, white]]) { g.fillStyle = col; LOCK.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(from - icon + i * big + d, top + (4 + j) * big + d, big, big); }); }      // before the text, halfway up the key
         if (ring) {      // hold: a second, thicker square around the key. It starts half transparent and fills up clockwise from the top
           const W = Math.round((box + ring * 2) / big), H = 23 + ring * 2 / big, X = x - ring, Y = top - ring, edge = [];
           for (let k = 0; k < 2; k++) { for (let i = k; i < W - k; i++) edge.push([i, k], [i, H - 1 - k]); for (let i = k + 1; i < H - 1 - k; i++) edge.push([k, i], [W - 1 - k, i]); }      // two pixels thick, one empty pixel away from the key
