@@ -3,6 +3,31 @@
 // stairs: longest step on stairs, about two of them. len: length of a step at a standstill and what every m/s adds. down: share of the time a foot is on the ground, and what every m/s takes away. lift: how high a foot is raised. wide: from the middle to a foot, walking and standing. out: how far the toes point outwards
 const GAIT = { thigh: 0.43, shin: 0.36, ankle: 0.09, ball: 0.11, heel: -0.06, reach: 0.783, len: [0.42, 0.172], down: [0.64, 0.04], lift: [0.045, 0.028], wide: [0.075, 0.115], out: 0.12, step: 0.34, stairs: 0.5, slack: 0.11, twist: 0.45 };
 
+// How enemies turn: the head looks first, then the chest follows, then the hips, and the feet step around. t.rot, which decides what they see and when they shoot, stays as it is (js/enemies.js); the chest and rifle keep close to it while aiming.
+// twist: how far the chest turns before the hips follow, [relaxed, rifle up]. settle: seconds until the hips follow a smaller turn. most: the furthest the chest turns on the hips, and the head on the chest. speed: how quickly each part follows, higher = quicker, [relaxed, rifle up]. share: how much of a small turn the chest does while relaxed; the head does the rest. side: how far the hips turn towards where they walk while looking elsewhere
+const TURN = { twist: [0.5, 0.35], settle: 0.7, most: { chest: 0.7, head: 0.95 }, speed: { hips: [6, 8], walk: 9, chest: [12, 40], head: [11, 14] }, share: 0.55, side: 0.65 };
+const turnBody = (() => {
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), mix = ([a, b], k) => a + (b - a) * k, within = (v, m) => Math.max(-m, Math.min(m, v));
+  const follow = (o, k, to, w, dt) => { const v = k + 'v', d = wrap(o[k] - to), e = Math.exp(-w * dt), q = ((o[v] || 0) + w * d) * dt; o[k] = to + (d + q) * e; o[v] = ((o[v] || 0) - w * q) * e; };
+  // up: 0 = rifle down, 1 = at the shoulder. Sets t.hip and t.chest, and returns how far the chest turns on the hips and the head on the chest
+  return function (t, up, dt) {
+    const b = t.body, look = t.look ?? t.rot, f = b.turn ??= { hip: t.rot, chest: t.rot, head: t.rot, still: 0, on: false, was: t.rot }, moving = t.moving > 0.3 || t.belt > 0.3;
+    if (dt > 0) {
+      const off = Math.abs(wrap(t.rot - f.hip)), speed = Math.abs(wrap(t.rot - f.was)) / dt; f.was = t.rot;
+      if (moving) { f.on = true; follow(f, 'hip', t.rot + (t.moving > 0.3 ? within(wrap(t.heading - t.rot), TURN.side) : 0), TURN.speed.walk, dt); }
+      else {
+        f.still = off > 0.15 ? f.still + dt : 0; if (off > mix(TURN.twist, up) || f.still > TURN.settle) f.on = true; else if (off < 0.05 && speed < 0.2) f.on = false;
+        follow(f, 'hip', f.on ? t.rot : f.hip, mix(TURN.speed.hips, up), dt);
+      }
+      f.hip = t.rot - within(wrap(t.rot - f.hip), TURN.most.chest);
+      const d = wrap(t.rot - f.hip), small = 1 - Math.max(0, Math.min(1, (Math.abs(d) - 0.15) / 0.3));
+      follow(f, 'chest', f.hip + d * mix([moving ? 1 : 1 - (1 - TURN.share) * small, 1], up), mix(TURN.speed.chest, up), dt); f.chest = f.hip + within(wrap(f.chest - f.hip), TURN.most.chest);
+      follow(f, 'head', f.chest + within(wrap(look - f.chest), TURN.most.head), mix(TURN.speed.head, up), dt);
+    }
+    t.hip = f.hip; t.chest = f.chest; return { chest: wrap(f.chest - f.hip), head: within(wrap(f.head - f.chest), TURN.most.head) };
+  };
+})();
+
 const walkBody = (() => {
   const V = () => new THREE.Vector3(), H = V(), A = V(), P = V(), X = V(), U = V(), F = V(), M = new THREE.Matrix4(), hipQ = new THREE.Quaternion(), all = new THREE.Quaternion(), tmp = new THREE.Quaternion(), foot = new THREE.Euler(0, 0, 0, 'YXZ');
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = v => { v = clamp(v); return v * v * (3 - 2 * v); }, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -15,13 +40,13 @@ const walkBody = (() => {
   const spring = (o, k, to, w, dt) => { const v = k + 'v', d = o[k] - to, e = Math.exp(-w * dt), q = ((o[v] || 0) + w * d) * dt; o[k] = to + (d + q) * e; o[v] = ((o[v] || 0) - w * q) * e; };      // follows softly, without jolts and without swinging back
   const side = i => i ? 1 : -1;      // 0 = right, 1 = left
   function fresh(t) {
-    const c = Math.cos(t.rot), s = Math.sin(t.rot);
-    return { x: t.x, y: t.y, z: t.z, vx: 0, vz: 0, push: 0, hip: null, feet: [0, 1].map(i => ({ x: t.x + c * side(i) * GAIT.wide[1], z: t.z - s * side(i) * GAIT.wide[1], y: t.y, yaw: t.rot + side(i) * GAIT.out, pitch: 0, air: null })) };
+    const c = Math.cos(t.hip), s = Math.sin(t.hip);
+    return { x: t.x, y: t.y, z: t.z, vx: 0, vz: 0, push: 0, hip: null, feet: [0, 1].map(i => ({ x: t.x + c * side(i) * GAIT.wide[1], z: t.z - s * side(i) * GAIT.wide[1], y: t.y, yaw: t.hip + side(i) * GAIT.out, pitch: 0, air: null })) };
   }
   // sets the legs and hips and returns what the upper body needs: on: 0 standing, 1 walking, yaw and roll of the hips, lean: forwards, beat: up and down with the steps
   return function (t, dt) {
     const b = t.body; let g = b.gait; if (!g || Math.hypot(t.x - g.x, t.z - g.z) > 1 || Math.abs(t.y - g.y) > 1.2) g = b.gait = fresh(t);
-    const c = Math.cos(t.rot), s = Math.sin(t.rot), belt = (t.belt || 0) * dt;      // belt: walking on the spot, for the model viewer
+    const c = Math.cos(t.hip), s = Math.sin(t.hip), belt = (t.belt || 0) * dt;      // belt: walking on the spot, for the model viewer
     if (dt > 0) {
       const k = 1 - Math.exp(-12 * dt), was = g.vx * s + g.vz * c; g.vx += ((t.x - g.x + belt * s) / dt - g.vx) * k; g.vz += ((t.z - g.z + belt * c) / dt - g.vz) * k; g.push += ((g.vx * s + g.vz * c - was) / dt - g.push) * (1 - Math.exp(-7 * dt));
       g.x = t.x; g.z = t.z; const y = slope(t, g, s, c); spring(g, 'y', y, 14, dt);
@@ -37,7 +62,7 @@ const walkBody = (() => {
     if (!feet[0].air && !feet[1].air) {
       let pick = -1, dur = GAIT.step;
       if (going) { const i = rel[0] < rel[1] ? 0 : 1; if (rel[i] < -ahead || rel[1 - i] < 0.08 && rel[i] < -0.05) { pick = i; dur = clamp((1 - down) * 2 * len / speed, 0.17, 0.46); } }
-      else { const off = feet.map((f, i) => Math.hypot(f.x - homes[i][0], f.z - homes[i][1]) / GAIT.slack + Math.abs(turn(t.rot + side(i) * GAIT.out - f.yaw)) / GAIT.twist), i = off[0] > off[1] ? 0 : 1; if (off[i] > 1) pick = i; }
+      else { const off = feet.map((f, i) => Math.hypot(f.x - homes[i][0], f.z - homes[i][1]) / GAIT.slack + Math.abs(turn(t.hip + side(i) * GAIT.out - f.yaw)) / GAIT.twist), i = off[0] > off[1] ? 0 : 1; if (off[i] > 1) pick = i; }
       if (pick >= 0) { const f = feet[pick]; f.air = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.pitch, s: 0, dur }; }
     }
     feet.forEach((f, i) => {
@@ -47,7 +72,7 @@ const walkBody = (() => {
       }
       const o = feet[1 - i], late = Math.hypot(o.x - t.x, o.z - t.z) - Math.max(0.3, ahead * 1.1); a.s = Math.min(1, a.s + dt / a.dur * (1 + clamp(late / 0.1, 0, 2.5)));      // the other foot is getting too far behind: hurry
        const left = (1 - a.s) * a.dur, reach = going ? ahead : 0; let x = homes[i][0] + g.vx * left + fx * reach, z = homes[i][1] + g.vz * left + fz * reach;
-      const y = ground(x, z, t.y); a.to = a.to === undefined ? y : a.to + (y - a.to) * (1 - Math.exp(-28 * dt)); const e = ease(a.s), up = y > a.y + 0.03 ? ease(a.s * 1.7) : e, yaw = t.rot + side(i) * GAIT.out;
+      const y = ground(x, z, t.y); a.to = a.to === undefined ? y : a.to + (y - a.to) * (1 - Math.exp(-28 * dt)); const e = ease(a.s), up = y > a.y + 0.03 ? ease(a.s * 1.7) : e, yaw = t.hip + side(i) * GAIT.out;
       f.x = a.x + (x - a.x) * e; f.z = a.z + (z - a.z) * e; f.y = a.y + (a.to - a.y) * up + Math.sin(Math.PI * a.s) * (GAIT.lift[0] + GAIT.lift[1] * speed); f.yaw = a.yaw + turn(yaw - a.yaw) * e; f.pitch = a.pitch * (1 - ease(a.s * 1.4)) - 0.28 * on * ease(a.s * 2 - 1);
       if (a.s === 1) { f.air = null; f.y = y; if (speed > 0.5 && !t.belt) life.events.push({ type: 'step', from: t, speed: t.moving || speed }); }
     });
@@ -59,7 +84,7 @@ const walkBody = (() => {
     if (g.hip === null) g.hip = high; const before = g.hip; spring(g, 'hip', high, 21, dt); b.hips.position.set(sway, g.hip, 0); b.hips.rotation.set(0, yaw, roll); hipQ.copy(b.hips.quaternion);
 
     b.legs.forEach((l, i) => {      // two bones from the hip to the ankle, with the knee towards the front
-      const p = local[i], f = feet[i], look = turn(f.yaw - t.rot); H.set(side(i) * 0.088, 0, 0).applyQuaternion(hipQ).add(b.hips.position); A.set(p.x, p.y, p.z).sub(H); const T = GAIT.thigh, S = GAIT.shin, L = clamp(A.length(), 0.25, GAIT.reach + 0.004); U.copy(A).normalize().negate();
+      const p = local[i], f = feet[i], look = turn(f.yaw - t.hip); H.set(side(i) * 0.088, 0, 0).applyQuaternion(hipQ).add(b.hips.position); A.set(p.x, p.y, p.z).sub(H); const T = GAIT.thigh, S = GAIT.shin, L = clamp(A.length(), 0.25, GAIT.reach + 0.004); U.copy(A).normalize().negate();
       P.set(Math.sin(look * 0.6 + side(i) * 0.05), 0, Math.cos(look * 0.6 + side(i) * 0.05)); X.crossVectors(U, P).normalize(); F.crossVectors(X, U);
       const a = Math.acos(clamp((T * T + L * L - S * S) / (2 * T * L), -1, 1)), k = Math.acos(clamp((S * S + L * L - T * T) / (2 * S * L), -1, 1)); U.multiplyScalar(Math.cos(a)).addScaledVector(F, -Math.sin(a)); F.crossVectors(X, U); M.makeBasis(X, U, F); all.setFromRotationMatrix(M);
       l.thigh.quaternion.copy(hipQ).invert().multiply(all); l.shin.rotation.set(a + k, 0, 0); all.multiply(l.shin.quaternion).invert(); foot.set(f.pitch, look, 0); l.foot.quaternion.copy(all).multiply(tmp.setFromEuler(foot));

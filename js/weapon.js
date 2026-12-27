@@ -83,7 +83,7 @@ function shootRay(o, d, houseOnly, skip) {      // skip: a door to ignore, becau
     if (k.slide) { see(rayBox(o, d, doorBox(k)), { kind: 'door', door: k }); continue; }
     see(rayTurned(o, d, k.axis === 'x' ? k.from : k.at, k.y, k.axis === 'x' ? k.at : k.from, doorAngle(k), leaf), { kind: 'door', door: k });
   }
-  if (!houseOnly) for (const t of targets) if (!t.down) for (const b of BODY) { const lean = (t.fore || 0) * b.lean; see(rayTurned(o, d, t.x + Math.sin(t.rot) * lean, t.y + (t.rise || 0) + (b.lean ? t.dip || 0 : 0), t.z + Math.cos(t.rot) * lean, t.rot, b), { kind: 'target', target: t, part: b.part }); }
+  if (!houseOnly) for (const t of targets) if (!t.down) for (const b of BODY) { const lean = (t.fore || 0) * b.lean, rot = (b.part === 'legs' ? t.hip : t.chest) ?? t.rot; see(rayTurned(o, d, t.x + Math.sin(rot) * lean, t.y + (t.rise || 0) + (b.lean ? t.dip || 0 : 0), t.z + Math.cos(rot) * lean, rot, b), { kind: 'target', target: t, part: b.part }); }
   best.p = [0, 1, 2].map(i => o[i] + d[i] * best.t);
   return best;
 }
