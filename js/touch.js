@@ -15,6 +15,7 @@ const PADS = [
   { id: 'aim', right: 24, top: 120, size: 64, icon: 'reticle', on: 'reticle-solid', of: 24 },
   { id: 'ads-switch', right: 24, top: 56, size: 48, icon: 'laser', on: 'laser-solid', of: 24 },
   { id: 'night', right: 84, top: 56, size: 48, icon: 'moon', on: 'moon-solid', of: 24 },      // not in the design: only at night, with the moon of the menu for now
+  { id: 'ir-light', right: 144, top: 56, size: 48, icon: 'ir-light', on: 'ir-light-solid', of: 24 },      // infrared flashlight, next to night vision: only while that is on, and not with the SR-25, which has none
   { id: 'aim-and-fire', right: 125, top: 216, size: 94, icon: 'aim-fire-solid', of: 48 },
   { id: 'act', right: 204, top: 167, size: 64, icon: 'door-open-solid', of: 24 },      // only near a door or the documents, diagonally up and to the left of aim-and-fire, 12 pixels away from it
   { id: 'run', right: 24, top: 243, size: 48, icon: 'running-solid', of: 24 },
@@ -85,7 +86,7 @@ function makeTouch(game) {
   // fingers: what each one does, until it is lifted
   const fingers = new Map(); let aim = false, run = false, shoot = false, both = false, want = 0, glue = 0, pull = 0, held = 0, locked = false, reach = false;      // locked: you keep running without a thumb on the pad. reach: the thumb is past the front edge of the pad
   const LOOKS = new Set(['look', 'fire', 'aim', 'aim-and-fire']);      // dragging on these turns the view too
-  const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF', mode: 'KeyZ' };
+  const KEY = { 'ads-switch': 'KeyH', night: 'KeyN', 'ir-light': 'KeyG', crouch: 'KeyC', 'reload-inspect': 'KeyR', act: 'KeyF', mode: 'KeyZ' };
   function stick(e) {
     const b = el['walking-pad'].getBoundingClientRect(), most = THUMB.push * u; let x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; const far = Math.hypot(x, y), k = far > most ? most / far : 1; x *= k; y *= k;
     knob.style.transform = `translate(${x}px,${y}px)`; const r = Math.min(1, far / most), g = r < THUMB.dead ? 0 : (r - THUMB.dead) / (1 - THUMB.dead) / Math.max(r, 1e-6) / most; me.s = x * g; me.f = -y * g;
@@ -143,9 +144,9 @@ function makeTouch(game) {
     // what the buttons show. v: { dead, atNight, prompt: as for the display in js/hud.js or null, lean: -1, 0 or 1, scope: SR-25 in hand }
     show(v) {
       if (editor.on) return;
-      const set = (id, on) => el[id].classList.toggle('on', !!on), laser = gun.which === 'pistol' ? gun.small.laser : gun.laser; root.classList.toggle('dead', v.dead); for (const p of PADS) el[p.id].hidden = v.dead || (p.id === 'night' && !v.atNight) || (p.id === 'run-lock' && !locked && !reach); bar.hidden = v.dead;
-      const no = !v.dead && canCancel(); set('aim', aim && !no); set('run', run); set('lean', v.lean); img.lean.style.transform = v.lean < 0 ? 'scaleX(-1)' : ''; set('run-lock', locked); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on);
-      icon('fire', no ? 'cancel-solid' : 'bullet-solid', 24); icon('aim', no ? 'cancel-solid' : aim ? 'reticle-solid' : 'reticle', 24); for (const k of ['fire', 'aim']) { const t = no ? 'cancel the shot' : k; if (el[k].getAttribute('aria-label') !== t) el[k].setAttribute('aria-label', t); } icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24);
+      const set = (id, on) => el[id].classList.toggle('on', !!on), laser = gun.which === 'pistol' ? gun.small.laser : gun.laser, torch = gun.which === 'pistol' ? gun.small.torch : gun.torch; root.classList.toggle('dead', v.dead); for (const p of PADS) el[p.id].hidden = v.dead || (p.id === 'night' && !v.atNight) || (p.id === 'ir-light' && (!night.on || v.scope)) || (p.id === 'run-lock' && !locked && !reach); bar.hidden = v.dead;
+      const no = !v.dead && canCancel(); set('aim', aim && !no); set('run', run); set('lean', v.lean); img.lean.style.transform = v.lean < 0 ? 'scaleX(-1)' : ''; set('run-lock', locked); set('crouch', player.crouched); set('ads-switch', laser); set('night', night.on); set('ir-light', torch);
+      icon('fire', no ? 'cancel-solid' : 'bullet-solid', 24); icon('aim', no ? 'cancel-solid' : aim ? 'reticle-solid' : 'reticle', 24); for (const k of ['fire', 'aim']) { const t = no ? 'cancel the shot' : k; if (el[k].getAttribute('aria-label') !== t) el[k].setAttribute('aria-label', t); } icon('ads-switch', (v.scope ? 'scope-change' : 'laser') + (laser ? '-solid' : ''), 24); icon('night', night.on ? 'moon-solid' : 'moon', 24); icon('ir-light', torch ? 'ir-light-solid' : 'ir-light', 24);
       if (name.textContent !== GUN.name) name.textContent = GUN.name;
       const auto = gun.auto && GUN.auto; icon('mode', auto ? 'auto-solid' : 'semi-solid', 24); mode.classList.toggle('fixed', !GUN.auto); mode.setAttribute('aria-label', auto ? 'automatic' : GUN.auto ? 'semi' : 'semi only');      // the mode you are in; dimmed on guns that only have semi
       // doors, breaking in and documents: only an icon, of what a tap does. The documents are the goal, so that button is lit up in green. Breaking in fills the button from bottom to top
