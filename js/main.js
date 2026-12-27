@@ -63,7 +63,7 @@ else {
   const magRoundsText = () => [`${gun.ammo} in the magazine`, `${gun.ammo + gun.spare} in total`];      // total: with the one in the gun
   const ammoText = () => gun.reloading ? 'Reloading' : rounds.checked ? `${gun.ammo} / ${gun.spare}` : '';
   let holdR = null;      // seconds R has been down, null = not waiting for a tap or hold
-  for (const [id, key] of [['wobble', 'wobble'], ['bend', 'textureWarp']]) { const box = $(id), use = () => { PSX[id].value = +box.checked; }; try { box.checked = localStorage.getItem(key) !== '0'; } catch { /* storage off */ } use(); box.addEventListener('change', () => { use(); try { localStorage.setItem(key, box.checked ? '1' : '0'); } catch { /* storage off */ } }); }      // the two PS1 effects, see js/psx.js
+  for (const [id, key] of [['bend', 'textureWarp']]) { const box = $(id), use = () => { PSX[id].value = +box.checked; }; try { box.checked = localStorage.getItem(key) !== '0'; } catch { /* storage off */ } use(); box.addEventListener('change', () => { use(); try { localStorage.setItem(key, box.checked ? '1' : '0'); } catch { /* storage off */ } }); }      // see js/psx.js. The wobble depends on the resolution, see below
   const still = $('still'); try { still.checked = localStorage.getItem('enemiesOff') === '1'; } catch { /* storage off */ } foesOff = still.checked;
   still.onchange = () => { foesOff = still.checked; try { localStorage.setItem('enemiesOff', still.checked ? '1' : '0'); } catch { /* storage off */ } };
   let showKeys = true; try { showKeys = localStorage.getItem('keybinds') !== '0'; } catch { /* storage off */ }      // the list on the left, K key
@@ -81,7 +81,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'wobble', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });
@@ -237,7 +237,7 @@ else {
     document.documentElement.style.setProperty('--text', 10 * k / sharp * hudScale(h) + 'px'); placeMenu();
     if (touch) { touch.size(); touchSide = Math.round(touch.side * sharp / k); }
     const u = k / sharp, edge = Math.round(h / 45) + 1, box = hud.canvas.getBoundingClientRect(); $('gunpic').style.right = innerWidth - box.right + edge * u + 'px'; $('gunpic').style.bottom = innerHeight - box.bottom + (edge + 21 * hudScale(h)) * u + 'px'; };      // the menu text is as large as the in-game text (a letter pixel is a tenth of the font size)
-  addEventListener('resize', size); choice('resolution', 'resolution', 'viewport', RESOLUTIONS, v => { resolution = v; size(); }); renderer.compile(scene, camera); arms.prepare(renderer); goggles.prepare(); crt.prepare(); requestAnimationFrame(loop);
+  addEventListener('resize', size); choice('resolution', 'resolution', 'viewport', RESOLUTIONS, v => { resolution = v; PSX.wobble.value = +(v === 'retro'); size(); }); renderer.compile(scene, camera); arms.prepare(renderer); goggles.prepare(); crt.prepare(); requestAnimationFrame(loop);
   arms.setLight(art.lightAt); exposure.measure = art.lightAt;
   for (let k = 0; k < 240; k++) arms.update(STEP);      // the rifle is already in place behind the menu
   window.game = { touch, goggles, tick, draw, STEP, arms, bodies, blood, glass, hawk, art, camera, scene, renderer, soldier, hud, unseen };   // used for testing
