@@ -34,6 +34,16 @@ function makeBodies(scene, art, blood) {
   });
   const bend = (leg, a, b) => { leg.thigh.rotation.set(-a, 0, 0); leg.shin.rotation.set(b, 0, 0); };     // a: knee forward, b: heel back
 
+  // The hands: 0 = around the rifle, 1 = open. The shapes are shared by everyone in this outfit, so only while opening someone gets their own copy
+  function hands(b, k) {
+    const { mesh, held, open } = b.palms, g = b.palms.own; let to = k ? open : held;
+    if (k > 0 && k < 1 && !b.far) {
+      const own = b.palms.own ??= new THREE.BufferGeometry(); if (own !== g) { for (const a in held.attributes) own.setAttribute(a, a === 'position' || a === 'normal' ? held.attributes[a].clone() : held.attributes[a]); own.setIndex(held.index); own.boundingSphere = held.boundingSphere; own.userData.far = open.userData.far; }
+      for (const a of ['position', 'normal']) { const p = held.attributes[a].array, q = open.attributes[a].array, o = own.attributes[a]; for (const [i, j] of open.userData.parts) for (let n = i; n < j; n++) o.array[n] = p[n] + (q[n] - p[n]) * k; o.needsUpdate = true; }
+      to = own;
+    }
+    if (mesh.userData.full === to) return; if (mesh.userData.full) mesh.userData.full = to; mesh.geometry = b.far ? farShape(to) : to; if (g && to !== g) { g.dispose(); b.palms.own = null; }
+  }
   function dropRifle(t) {
     const b = t.body, g = b.rifle; scene.updateMatrixWorld(true); scene.attach(g);
     const [dx, , dz] = t.hurt.dir, away = 0.5 + Math.random() * 0.5, side = Math.random() < 0.5 ? 1 : -1;
@@ -56,11 +66,11 @@ function makeBodies(scene, art, blood) {
     else { g.rotateX(d.spin[0] * dt); g.rotateY(d.spin[1] * dt); g.rotateZ(d.spin[2] * dt); }
   }
   function reset(t) {
-    const b = t.body; b.arms.add(b.rifle); b.rifle.position.set(...GUN_AT); b.rifle.rotation.set(0, 0, 0); b.dead = b.jolt = 0; b.bleed = false; b.fall = b.drop = null;
+    const b = t.body; b.arms.add(b.rifle); b.rifle.position.set(...GUN_AT); b.rifle.rotation.set(0, 0, 0); b.run = 0; b.carry(1); b.carry(0); hands(b, 0); b.dead = b.jolt = 0; b.bleed = false; b.fall = b.drop = null;
     for (const g of [b.hips, b.torso, b.head, b.armL, b.armR, b.arms, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])]) g.rotation.set(0, 0, 0); b.hips.position.set(0, HIP, 0); b.gait = null; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
   }
   function pose(t, dt) {
-    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.way = makeWay(t, b.fall); b.lie = Math.random(); b.from = b.arms.rotation.x; b.last = [b.hips, b.torso, b.head, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])].map(g => [g, g.quaternion.clone()]); b.hipAt = b.hips.position.clone(); b.rise = t.rise || 0; dropRifle(t); }
+    const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.way = makeWay(t, b.fall); b.lie = Math.random(); b.from = b.arms.rotation.x; b.grip = b.limbs.map(l => [l.up, l.fore, l.hand].map(g => g.quaternion.clone())); b.last = [b.hips, b.torso, b.head, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])].map(g => [g, g.quaternion.clone()]); b.hipAt = b.hips.position.clone(); b.rise = t.rise || 0; dropRifle(t); }
     const was = b.dead, total = t.hurt.part === 'head' ? BODY_FALL.headTime : BODY_FALL.time; b.dead += dt;
     const k = b.dead / total; if (was / total < BODY_FALL.land && k >= BODY_FALL.land) { life.events.push({ type: 'thud', from: t }); b.bleed = true; }
     if (b.bleed && k >= 1.1) { b.bleed = false; m.updateMatrixWorld(true); blood.pool(t); }
@@ -70,7 +80,7 @@ function makeBodies(scene, art, blood) {
     const knee = slump ? 1.35 * buckle : 1.0 * buckle * (1 - 0.65 * topple), extra = [0.25 + b.lie * 0.4, -0.15 + b.lie * 0.2];
     b.legs.forEach((l, i) => bend(l, Math.max(0, knee + (b.fall === 'front' ? -knee * topple : extra[i] * limp)), 2 * knee * (b.fall === 'front' ? 1 - 0.7 * topple : 1) + Math.max(0, extra[i]) * limp));
     b.hips.position.y = slump ? HIP - (HIP - 0.2) * buckle ** 1.3 : HIP * Math.cos(knee);
-    b.limbs.forEach(l => { l.up.quaternion.slerpQuaternions(l.held[0], l.loose[0], limp); l.fore.quaternion.slerpQuaternions(l.held[1], l.loose[1], limp); });      // the elbows relax
+    b.limbs.forEach((l, i) => { const [up, fore, hand] = b.grip[i]; l.up.quaternion.slerpQuaternions(up, l.loose[0], limp); l.fore.quaternion.slerpQuaternions(fore, l.loose[1], limp); l.hand.quaternion.slerpQuaternions(hand, l.limp, limp); }); hands(b, smooth((k - 0.15) / 0.6));      // elbows, wrists and fingers relax
     const turn = Math.PI / 2 * topple - bounce * topple; m.rotation.set(0, t.rot, 0);
     if (b.fall === 'back') m.rotation.x = -turn; if (b.fall === 'front') m.rotation.x = turn; if (b.fall === 'left') m.rotation.z = turn; if (b.fall === 'right') m.rotation.z = -turn;
     const side = b.fall === 'left' || b.fall === 'right'; const aside = smooth(k * 1.15); m.position.set(t.x + b.way[0] * aside, t.y + (slump ? 0 : (side ? 0.28 : 0.14) * topple), t.z + b.way[1] * aside);
@@ -90,12 +100,14 @@ function makeBodies(scene, art, blood) {
         if (t.down) { if (b.dead < 3) pose(t, dt); moveRifle(t, dt); continue; }
         if (b.fall) reset(t);
         const w = walkBody(t, dt), { on } = w; m.position.set(t.x, t.y + t.rise, t.z); m.rotation.set(0, t.rot, 0);      // js/gait.js: legs and hips
-        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012, loose = 1 - t.raise * 0.75, look = (1 - t.raise) * Math.sin(b.time * 0.6) * 0.3;
+        b.run = Math.max(0, Math.min(1, (b.run || 0) + (t.running ? dt / 0.35 : -dt / 0.2))); const c = smooth(b.run), up = t.raise * (1 - c);      // c: running, with the rifle in front of the chest. up: rifle at the shoulder
+        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012, loose = 1 - up * 0.75, look = (1 - t.raise) * Math.sin(b.time * 0.6) * 0.3;
         if (t.jolt) { b.jolt = 1; t.jolt = false; } b.jolt *= Math.exp(-7 * dt); b.beat = (b.beat || 0) + (w.beat - (b.beat || 0)) * (1 - Math.exp(-14 * dt));
         // the shoulders turn against the hips, and the head stays level. With the rifle up all of this is much less, so it keeps pointing the right way
-        b.torso.rotation.set(w.lean + t.raise * 0.09 + breath - b.jolt * 0.28, -w.yaw * (1 + 0.75 * on * loose) + b.jolt * 0.3, -w.roll * 0.9); t.dip = b.hips.position.y - HIP; t.fore = Math.sin(b.torso.rotation.x) * 0.62;      // where the head and body can be hit
-        b.head.rotation.set(b.jolt * 0.35 - t.raise * 0.06 - w.lean * 0.7, look + w.yaw * 0.75 * on * loose, -t.raise * 0.14);
-        b.arms.rotation.x = 0.75 * (1 - t.raise) - t.pitch * t.raise - t.raise * 0.09 - w.lean * t.raise + b.jolt * 0.35 - b.beat * 0.22 * loose;      // the rifle dips a little with every step
+        b.torso.rotation.set(w.lean + up * 0.09 + c * 0.1 + breath - b.jolt * 0.28, -w.yaw * (1 + 0.75 * on * loose) + b.jolt * 0.3, -w.roll * 0.9); t.dip = b.hips.position.y - HIP; t.fore = Math.sin(b.torso.rotation.x) * 0.62;      // where the head and body can be hit
+        b.head.rotation.set(b.jolt * 0.35 - up * 0.06 - c * 0.08 - w.lean * 0.7, look + w.yaw * 0.75 * on * loose, -up * 0.14);
+        b.arms.rotation.x = 0.75 * (1 - t.raise) * (1 - c) - t.pitch * up - up * 0.09 - w.lean * up + b.jolt * 0.35 - b.beat * 0.22 * loose;      // the rifle dips a little with every step
+        b.carry(c, [w.yaw * 0.16, b.beat * -0.07, w.yaw * 0.7]);
       }
     },
   };

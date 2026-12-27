@@ -2,9 +2,10 @@
 // Just under 14,000 triangles each, including 4,200 for the AK-47.
 // Three outfits: 0 beret and plate vest, 1 head wrap and cartridge belts, 2 bare head and chest rig. The shape of each outfit is built once and shared by everyone who wears it. The AK-47 comes from ak47.js.
 // light: how bright they are, so they can be spotted in dark rooms. hip: height of the hips. The other values are lengths in metres. gunAt: where the rifle is, seen from between the shoulders
-const PERSON = { light: 1.45, hip: 0.88, thigh: 0.43, shoulder: 0.5, upper: 0.285, fore: 0.255, gunAt: [-0.1, 0.07, 0.44], shapes: [] };
+const PERSON = { light: 1.45, hip: 0.88, thigh: 0.43, shoulder: 0.5, upper: 0.285, fore: 0.255, gunAt: [-0.1, 0.07, 0.44], shapes: [],
+  carry: { grip: [-0.12, -0.18, 0.28], turn: [0.3, 0.85, 0.1] } };      // running: where the right hand is, seen from between the shoulders, and how the rifle is turned (down, to their left, rolled)
 // The skeleton, in this order. The "half" bones sit in a joint and turn half as far as the joint itself: they keep elbows, knees and shoulders round.
-const BONE = { hips: 0, torso: 1, head: 2, arm: k => 3 + k * 4, leg: k => 11 + k * 4, foot: k => 19 + k };      // each arm: half, upper, half, lower. each leg the same. k: 0 = right, 1 = left
+const BONE = { hips: 0, torso: 1, head: 2, arm: k => 3 + k * 4, leg: k => 11 + k * 4, foot: k => 19 + k, hand: k => 21 + k };      // each arm: half, upper, half, lower. each leg the same. k: 0 = right, 1 = left
 
 function makePerson(group, art, outfit, tone) {
   const V = (...a) => new THREE.Vector3(...a), Q = () => new THREE.Quaternion(), Z = V(0, 0, 1);
@@ -19,12 +20,12 @@ function makePerson(group, art, outfit, tone) {
     const q = Q().setFromUnitVectors(Z, elbow.clone().normalize()), f = Q().setFromUnitVectors(Z, dir.clone().multiplyScalar(L).sub(elbow).applyQuaternion(q.clone().invert()).normalize()), looseFore = Q().setFromAxisAngle(V(1, 0, 0), -0.25), rest = Q().slerpQuaternions(looseFore, f, 0.5);
     const hold = new THREE.Matrix4().compose(at, q, V(1, 1, 1)).multiply(new THREE.Matrix4().compose(V(0, 0, a), f, V(1, 1, 1)));      // the lower arm while holding the rifle, seen from `arms`
     const shoulder = half(torso, o => o.copy(arms.quaternion).multiply(g.quaternion).multiply(up.quaternion), p => p.copy(g.position).applyQuaternion(arms.quaternion).add(arms.position), q), bend = half(up, o => o.copy(fore.quaternion), p => p.copy(fore.position), rest);
-    up.quaternion.copy(q); fore.quaternion.copy(rest); bones.push(shoulder, up, bend, fore); return { g, up, fore, side, hold, held: [q, f], loose: [Q(), looseFore] };
+    up.quaternion.copy(q); fore.quaternion.copy(rest); bones.push(shoulder, up, bend, fore); return { g, up, fore, side, hold, held: [q, f], loose: [Q(), looseFore], hand: joint(fore, 0, 0, b), at, wrist, pole, grip: q.clone().multiply(f), limp: Q().slerp(Q().setFromUnitVectors(V(...(side < 0 ? [0, -0.384, 0.923] : [-0.8, 0.1, 0.59])).normalize().applyQuaternion(q.clone().multiply(f).invert()), Z), 0.85) };      // limp: the hand almost in line with the lower arm
   }
   const limbs = [arm(-1, 0, onGun(-0.032, -0.082, -0.238), V(-0.75, -1, -0.25)), arm(1, 0.05, onGun(0.045, -0.078, 0.045), V(0.5, -1, 0))];
   const legs = [-1, 1].map(s => {
     const thigh = joint(hips, s * 0.088, 0, 0), shin = joint(thigh, 0, -PERSON.thigh, 0), top = half(hips, o => o.copy(thigh.quaternion), p => p.copy(thigh.position), Q()), knee = half(thigh, o => o.copy(shin.quaternion), p => p.copy(shin.position), Q()); bones.push(top, thigh, knee, shin); return { thigh, shin, foot: joint(shin, 0, -(PERSON.hip - PERSON.thigh - 0.09), 0) };
-  }); bones.push(...legs.map(l => l.foot));
+  }); bones.push(...legs.map(l => l.foot), ...limbs.map(l => l.hand));
   const rifle = joint(arms, ...G); let count = makeAK47(rifle, art); const shapes = [...rifle.children];
 
   // the pose the skin was modelled in
@@ -39,7 +40,21 @@ function makePerson(group, art, outfit, tone) {
     const body = new THREE.SkinnedMesh(skin.shadow ??= join(skin, true), shadowMaterial()); body.bind(skeleton, new THREE.Matrix4()); group.add(shadowOnly(body)); rifle.add(shadowOnly(new THREE.Mesh(AK47.shadow ??= join(ak47Parts()), shadowMaterial())));
   }
   for (const l of limbs) l.fore.quaternion.copy(l.held[1]);
-  return { hips, torso, head, arms, legs, armL: limbs[0].g, armR: limbs[1].g, limbs, rifle, shapes, triangles: count };
+  // Moves the rifle from aiming (k = 0) to in front of the chest (k = 1), and the arms along with it, so both hands keep holding it. swing: [to the side, up, rolled]
+  const g0 = limbs[0].wrist, g1 = V(...PERSON.carry.grip), R = Q(), E = new THREE.Euler(0, 0, 0, 'YXZ'), at = V(), w = V(), out = V(), elbow = V(), q = Q(), f = Q(); let moved = false;
+  function carry(k, swing = [0, 0, 0]) {
+    if (!k) { if (moved) { rifle.position.set(...G); rifle.quaternion.identity(); for (const l of limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); l.hand.quaternion.identity(); } } moved = false; return; }
+    moved = true; const [x, y, z] = PERSON.carry.turn, a = PERSON.upper, b = PERSON.fore; R.setFromEuler(E.set(x * k, y * k, (z + swing[2]) * k)); at.copy(g0).lerp(g1, k); at.x += swing[0] * k; at.y += swing[1] * k;
+    rifle.position.set(...G).sub(g0).applyQuaternion(R).add(at); rifle.quaternion.copy(R);
+    for (const l of limbs) {      // two bones from the shoulder to the wrist, like arm() above
+      w.copy(l.wrist).sub(g0).applyQuaternion(R).add(at).sub(l.at); const L = Math.min(w.length(), a + b - 0.004); w.normalize(); const far = (a * a - b * b + L * L) / (2 * L);
+      out.copy(l.pole).addScaledVector(w, -l.pole.dot(w)).normalize(); elbow.copy(w).multiplyScalar(far).addScaledVector(out, Math.sqrt(Math.max(0, a * a - far * far)));
+      q.setFromUnitVectors(Z, out.copy(elbow).normalize()); l.up.quaternion.copy(q); f.setFromUnitVectors(Z, w.multiplyScalar(L).sub(elbow).applyQuaternion(l.g.quaternion.copy(q).invert()).normalize()); l.g.quaternion.identity(); l.fore.quaternion.copy(f);
+      l.hand.quaternion.copy(q.multiply(f).invert()).multiply(R).multiply(l.grip);      // the wrist bends, so the hand stays on the rifle
+    }
+  }
+  const palms = shapes.find(m => m.geometry.userData.open); if (typeof LIGHT !== 'undefined' && LIGHT) farShape(palms.geometry.userData.open);
+  return { carry, palms: { mesh: palms, held: palms.geometry, open: palms.geometry.userData.open }, hips, torso, head, arms, legs, armL: limbs[0].g, armR: limbs[1].g, limbs, rifle, shapes, triangles: count };
 }
 
 // Tools to model a body as one skin over a skeleton, used here and in soldier.js. light: how bright it is
@@ -89,7 +104,7 @@ function skinTools(light) {
 
   const band = (m, pts, w, d, s = 1) => { const R = route(pts, 0.04, X), N = Math.max(2, Math.round(R.length / 0.05)); along(m, R, [[0, w, d, s], [R.length, w, d, s]], 6, { square: 0.5, ss: Array.from({ length: N + 1 }, (_, i) => R.length * i / N), cap0: true, cap1: true }); };
   const finish = () => Object.entries(heap).map(([name, h]) => { const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', h.p, 3], ['normal', h.n, 3], ['uv', h.u, 2], ['color', h.c, 3], ['skinWeight', h.w, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(h.b, 4)); g.setIndex(h.i); g.boundingSphere = new THREE.Sphere(V(0, 0.9, 0.1), 1.4); return { name, geometry: g }; });
-  return Object.assign(tool, { V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, pouch, band, chain, creases, finish });
+  return Object.assign(tool, { bag, V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, pouch, band, chain, creases, finish });
 }
 
 // The skin of one outfit: a list of { name: texture, geometry }. A * in the name becomes the skin tone. rest: where each bone is in the modelling pose
@@ -138,6 +153,7 @@ function shapePerson(outfit, limbs, rest) {
     both(s => pouch('foeOlive', s * 0.095, 0.375, 0.121, 0.042, 0.045, 0.006, s * 0.3, { shade: 1.05 }));
   }
 
+  const spare = skinTools(PERSON.light), openAt = [], BENDS = [0.14, 0.24, 0.16];      // the same hands again, but open: for the dead, see js/bodies.js
   // --- sleeves and arms: one tube from inside the shoulder to the wrist ---
   limbs.forEach(({ side, hold }, k) => {
     const b = BONE.arm(k), at = i => V().setFromMatrixPosition(rest[b + i]), S = at(1), E = at(3), H = V(0, 0, PERSON.fore).applyMatrix4(rest[b + 3]), path = route([V(side * 0.06, S.y + 0.004, S.z * 0.6 - 0.006), S, E, H.clone().add(H.clone().sub(E).setLength(0.03))], 0.06), s1 = path.near(S), s2 = path.near(E), end = path.length - 0.03, joints = [[s1, 0.085, [BONE.torso, b, b + 1]], [s2, 0.06, [b + 1, b + 2, b + 3]]], w = s => chain(s, joints), fold = creases(0.0055, 85, [s1 + 0.02, s2], 0.07);
@@ -149,22 +165,25 @@ function shapePerson(outfit, limbs, rest) {
     if (O === 1) along('foeLeather', path, [[end - 0.035, 0.029, 0.025, 0.8], [end - 0.03, 0.034, 0.029, 1.15], [end - 0.008, 0.0335, 0.028, 1.1], [end + 0.012, 0.031, 0.024, 1]], 12, { sub: 1, w }); if (O === 0 && k) along('foeSteel', path, [[end - 0.045, 0.03, 0.026, 0.6], [end - 0.043, 0.034, 0.0295, 0.8], [end - 0.027, 0.0335, 0.029, 0.8], [end - 0.025, 0.028, 0.024, 0.6]], 12, { sub: 1, w });
 
     // the hand, modelled around the rifle: points are measured from the rifle
-    const G = PERSON.gunAt; tool.T = rest[b + 3].clone().multiply(hold.clone().invert()).multiply(new THREE.Matrix4().makeTranslation(...G)); const all = () => [[b + 3, 1]], wrist = V(0, 0, PERSON.fore).applyMatrix4(hold).sub(V(...G));
-    const finger = (pts, r, o = {}) => { const c = new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V(...p)), false, 'centripetal'), L = c.getLength(), knots = o.knots || [0.42, 0.72], path = route(c.getSpacedPoints(16), 0.001), bump = t => 1 + 0.09 * knots.reduce((q, j) => q + hill(t - j, 0.07), 0); along(hand, path, [0, 0.2, 0.42, 0.57, 0.72, 0.87, 0.98].map(t => { const k = r * (1.08 - 0.24 * t) * bump(t) * (t > 0.95 ? 0.62 : t > 0.9 ? 0.92 : 1); return [t * path.length, k, k * 0.94, 0.86 + 0.16 * (1 - hill(t, 0.12)) - 0.12 * hill(t - knots[0], 0.03) - 0.1 * hill(t - knots[1], 0.03) + (t > 0.9 ? 0.06 : 0)]; }), 6, { sub: 1, w: all, cap1: 1.05 }); };
+    const G = PERSON.gunAt; tool.T = rest[b + 3].clone().multiply(hold.clone().invert()).multiply(new THREE.Matrix4().makeTranslation(...G)); const all = () => [[BONE.hand(k), 1]], wrist = V(0, 0, PERSON.fore).applyMatrix4(hold).sub(V(...G));
+    openAt.push(tool.bag(hand).p.length); spare.T = tool.T; for (const kit of [tool, spare]) {
+    // open: [direction, towards the palm, how much each joint still bends]
+    const straight = (pts, [dir, inn, bends]) => { const L = new THREE.CatmullRomCurve3(pts, false, 'centripetal').getLength(), d = V(...dir).normalize(), n = V(...inn); n.addScaledVector(d, -n.dot(d)).normalize(); const p = pts[0].clone(), list = [p.clone()]; let a = 0; [0.42, 0.3, 0.28].forEach((s, i) => { a += bends[i]; for (let j = 0; j < 2; j++) list.push(p.addScaledVector(d, Math.cos(a) * L * s / 2).addScaledVector(n, Math.sin(a) * L * s / 2).clone()); }); return list; };
+    const finger = (pts, r, o = {}, flat) => { pts = pts.map(p => p.isVector3 ? p : V(...p)); if (kit === spare) pts = straight(pts, flat); const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), knots = o.knots || [0.42, 0.72], path = route(c.getSpacedPoints(16), 0.001), bump = t => 1 + 0.09 * knots.reduce((q, j) => q + hill(t - j, 0.07), 0); kit.along(hand, path, [0, 0.2, 0.42, 0.57, 0.72, 0.87, 0.98].map(t => { const k = r * (1.08 - 0.24 * t) * bump(t) * (t > 0.95 ? 0.62 : t > 0.9 ? 0.92 : 1); return [t * path.length, k, k * 0.94, 0.86 + 0.16 * (1 - hill(t, 0.12)) - 0.12 * hill(t - knots[0], 0.03) - 0.1 * hill(t - knots[1], 0.03) + (t > 0.9 ? 0.06 : 0)]; }), 6, { sub: 1, w: all, cap1: 1.05 }); };
     // palm: [centre, half width, half thickness]. wide: the direction across the knuckles
-    const palm = (rows, wide, sq = 0.8) => { const c = new THREE.CatmullRomCurve3(rows.map(r => r[0]), false, 'centripetal'), N = rows.length + 1, at = between3(rows.map((r, i) => [i / (rows.length - 1), r[1], r[2], r[3] ?? 1])); net(hand, 10, N, (u, v) => { const p = c.getPoint(v), d = c.getTangent(v), x = wide.clone().lerp(rows[0][4] || wide, 1 - v); x.addScaledVector(d, -x.dot(d)).normalize(); const y = d.clone().cross(x), [, w, t, s] = at(v), a = (u - 0.5) * TAU; return { p: p.addScaledVector(x, pow(Math.sin(a), sq) * w).addScaledVector(y, pow(Math.cos(a), sq) * t), uv: [u * 0.2, v * 0.1], s, w: all() }; }, { cap0: 0.8, cap1: 0.85 }); };
+    const palm = (rows, wide, sq = 0.8) => { const c = new THREE.CatmullRomCurve3(rows.map(r => r[0]), false, 'centripetal'), N = rows.length + 1, at = between3(rows.map((r, i) => [i / (rows.length - 1), r[1], r[2], r[3] ?? 1])); kit.net(hand, 10, N, (u, v) => { const p = c.getPoint(v), d = c.getTangent(v), x = wide.clone().lerp(rows[0][4] || wide, 1 - v); x.addScaledVector(d, -x.dot(d)).normalize(); const y = d.clone().cross(x), [, w, t, s] = at(v), a = (u - 0.5) * TAU; return { p: p.addScaledVector(x, pow(Math.sin(a), sq) * w).addScaledVector(y, pow(Math.cos(a), sq) * t), uv: [u * 0.2, v * 0.1], s, w: all() }; }, { cap0: 0.8, cap1: 0.85 }); };
     const across = V(1, 0, 0).applyMatrix4(new THREE.Matrix4().extractRotation(hold));
     if (!k) {      // right hand on the pistol grip, finger on the trigger
       const A = V(0, -0.923, -0.384), F = V(0, -0.384, 0.923), on = (t, x, f) => V(0, -0.022, -0.139).addScaledVector(A, t).addScaledVector(X, x).addScaledVector(F, f);
       palm([[wrist, 0.027, 0.021, 0.95], [on(0.046, -0.026, -0.062), 0.031, 0.02], [on(0.04, -0.03, -0.028), 0.038, 0.0175, 1.02], [on(0.037, -0.032, 0.004), 0.04, 0.0135, 1.05], [on(0.036, -0.03, 0.016), 0.036, 0.0095, 0.95]], A);
-      [[0.03, 0.0101], [0.05, 0.0097], [0.069, 0.0086]].forEach(([t, r], i) => finger([on(t, -0.034, 0), on(t, -0.033, 0.022), on(t + 0.001, -0.017, 0.035 - i * 0.001), on(t + 0.002, 0.012, 0.0355 - i * 0.002), on(t + 0.002, 0.026, 0.022 - i * 0.002), on(t + 0.001, 0.0255, 0.003)], r));
-      finger([on(0.006, -0.034, -0.002), on(-0.002, -0.032, 0.026), [-0.0245, -0.033, -0.096], [-0.0145, -0.036, -0.078], [0.004, -0.037, -0.0705]], 0.0098, { knots: [0.38, 0.7] });
-      finger([on(0.045, -0.018, -0.05), on(0.018, -0.012, -0.04), on(0.0, 0.012, -0.031), on(-0.001, 0.0265, -0.008), on(0.002, 0.0275, 0.016)], 0.0122, { knots: [0.45, 0.75] });
+      [[0.03, 0.0101], [0.05, 0.0097], [0.069, 0.0086]].forEach(([t, r], i) => finger([on(t, -0.034, 0), on(t, -0.033, 0.022), on(t + 0.001, -0.017, 0.035 - i * 0.001), on(t + 0.002, 0.012, 0.0355 - i * 0.002), on(t + 0.002, 0.026, 0.022 - i * 0.002), on(t + 0.001, 0.0255, 0.003)], r, {}, [[0, -0.384 - 0.923 * (i - 0.5) * 0.09, 0.923 - 0.384 * (i - 0.5) * 0.09], [1, 0, 0], BENDS]));
+      finger([on(0.006, -0.034, -0.002), on(-0.002, -0.032, 0.026), [-0.0245, -0.033, -0.096], [-0.0145, -0.036, -0.078], [0.004, -0.037, -0.0705]], 0.0098, { knots: [0.38, 0.7] }, [[0, -0.384 + 0.923 * 0.12, 0.923 + 0.384 * 0.12], [1, 0, 0], BENDS]);
+      finger([on(0.045, -0.018, -0.05), on(0.018, -0.012, -0.04), on(0.0, 0.012, -0.031), on(-0.001, 0.0265, -0.008), on(0.002, 0.0275, 0.016)], 0.0122, { knots: [0.45, 0.75] }, [[0.3, 0.923 * 0.6 - 0.384 * 0.8, 0.384 * 0.6 + 0.923 * 0.8], [0.6, -0.3, 0.7], [0.05, 0.1, 0.05]]);
     } else {      // left hand under the handguard: fingers up the far side, thumb along the near side
       const wide = V(-0.35, 0, 1).normalize(); palm([[wrist, 0.027, 0.021, 0.95], [V(0.03, -0.064, 0.075), 0.031, 0.02], [V(0.012, -0.052, 0.1), 0.038, 0.0175], [V(-0.008, -0.043, 0.12), 0.041, 0.0135], [V(-0.018, -0.039, 0.127), 0.038, 0.0095, 0.9]], wide);
-      [[0.157, 0.0098, 0], [0.137, 0.0102, 0.004], [0.117, 0.0098, 0.002], [0.099, 0.0086, -0.005]].forEach(([z, r, up]) => finger([[-0.004, -0.043, z - 0.004], [-0.022, -0.039, z], [-0.0335, -0.024, z + 0.003], [-0.0335, 0.004, z + 0.005], [-0.029, 0.021 + up, z + 0.006], [-0.0265, 0.034 + up, z + 0.006]], r));
-      finger([[0.036, -0.062, 0.078], [0.037, -0.042, 0.104], [0.0345, -0.018, 0.128], [0.0325, 0.002, 0.146], [0.029, 0.016, 0.158]], 0.0118, { knots: [0.45, 0.76] });
-    }
+      [[0.157, 0.0098, 0], [0.137, 0.0102, 0.004], [0.117, 0.0098, 0.002], [0.099, 0.0086, -0.005]].forEach(([z, r, up]) => finger([[-0.004, -0.043, z - 0.004], [-0.022, -0.039, z], [-0.0335, -0.024, z + 0.003], [-0.0335, 0.004, z + 0.005], [-0.029, 0.021 + up, z + 0.006], [-0.0265, 0.034 + up, z + 0.006]], r, {}, [[-0.95, 0.06, 0.28 + (z - 0.128) * 3], [0, 1, 0], BENDS]));
+      finger([[0.036, -0.062, 0.078], [0.037, -0.042, 0.104], [0.0345, -0.018, 0.128], [0.0325, 0.002, 0.146], [0.029, 0.016, 0.158]], 0.0118, { knots: [0.45, 0.76] }, [[-0.3, 0.25, 0.9], [-0.6, 0.5, 0], [0.05, 0.1, 0.05]]);
+    } }
   });
 
   // --- trousers and boots: one tube from inside the hips into the boot ---
@@ -219,5 +238,7 @@ function shapePerson(outfit, limbs, rest) {
     net(m, 8, 7, (u, v, i, j) => { const F = (i > 4 ? 8 - i : i) / 4, back = i > 4, x = (F * 2 - 1) * (0.082 * (1 - v * 0.72)), y = 0.52 - v * (O ? 0.13 : 0.17), z = 0.118 + 0.05 * ease(v * 1.5) - x * x * 5 + (back ? -0.012 : 0) + 0.004 * Math.sin(x * 120 + v * 6); return { p: V(x, y, z - (O ? 0.018 : 0)), uv: [x, y], s: back ? 0.6 : 0.9 + 0.12 * Math.sin(x * 120 + v * 6) }; }, { cap1: 0.8 });      // the corner that hangs down in front
   }
 
-  return finish();
+  const list = finish(), own = list.find(e => e.name === hand), g = own.geometry, open = new THREE.BufferGeometry(), extra = spare.bag(hand), half = [0, 0]; for (const a in g.attributes) open.setAttribute(a, a === 'position' || a === 'normal' ? g.attributes[a].clone() : g.attributes[a]); open.setIndex(g.index); open.boundingSphere = g.boundingSphere;
+  half[1] = extra.p.length / 2; openAt.forEach((from, k) => { for (const [a, n] of [['position', 'p'], ['normal', 'n']]) open.attributes[a].array.set(extra[n].slice(k * half[1], (k + 1) * half[1]), from); }); open.userData.parts = openAt.map(from => [from, from + half[1]]); g.userData.open = open;      // both hands have the same number of points
+  return list;
 }
