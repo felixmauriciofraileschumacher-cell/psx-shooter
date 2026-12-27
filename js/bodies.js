@@ -25,8 +25,12 @@ function makeWay(t, fall) {
   }
   return out;
 }
-// Body language. Everybody is a mix of relaxed, searching and combat (they add up to 1). in, out: seconds to get into and out of a style. glance: seconds between looking somewhere else, how far to the sides and how far down or up, in radians
-const STYLE = { calm: { in: 0.9, out: 0.2 }, fight: { in: 0.2, out: 0.6 }, glance: { calm: [1.8, 4.5, 0.6, 0.14], search: [0.6, 1.5, 0.5, 0.1] }, shift: [4, 11], ready: 0.52 };      // shift: seconds between moving their weight to the other leg. ready: how much lower the rifle is while searching
+// Body language. Everybody is a mix of relaxed, searching and combat (they add up to 1). glance: seconds between looking somewhere else, how far to the sides and how far down or up, in radians
+const STYLE = { glance: { calm: [1.8, 4.5, 0.6, 0.14], search: [0.6, 1.5, 0.5, 0.1] }, shift: [4, 11], ready: 0.52 };      // shift: seconds between moving their weight to the other leg. ready: how much lower the rifle is while searching
+// How quickly they change, higher = quicker, by what they change to: relaxed, searching. Every change starts and ends softly and keeps its speed when it is interrupted halfway.
+// combat: the slowest and quickest into combat; in between it depends on how soon they will shoot, so the rifle is up just before that (ready). leave: out of combat into searching
+// style: posture, lift: the rifle to the shoulder, run: into and out of the running carry. keep: seconds they stay ready to shoot after losing you. start: how much they are startled, [relaxed to searching, relaxed to combat, searching to combat], and how long until the peak in seconds
+const CHANGE = { style: [2.4, 9], lift: [2.1, 10], leave: 3.8, combat: [11, 24], ready: 5.5, run: [8, 24], keep: 0.5, start: [0.6, 1, 0.35], peak: 0.1 };
 // Nobody is quite like the others. sway: how loosely they move, stoop: bent forward, low: how deep they crouch, out, wide: how the feet stand, pace: length of a step, tilt: of the head, hold: which way of PERSON.calm they carry the rifle
 function someone(i) {
   const r = k => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
@@ -37,7 +41,7 @@ function makeBodies(scene, art, blood) {
   const HIP = PERSON.hip, GUN_AT = PERSON.gunAt, DROP = 0.01;
   targets.forEach((t, i) => {
     const m = t.mesh = new THREE.Group(); m.rotation.order = 'YXZ'; scene.add(m);
-    t.body = { ...makePerson(m, art, i % 3, i % 2), me: someone(i), style: { calm: 1, search: 0, fight: 0 }, mix: [1, 0], rest: 0, dead: 0, fall: null, drop: null, jolt: 0, time: i * 1.7 }; t.body.torso.rotation.order = t.body.head.rotation.order = 'YXZ';      // first turned, then leaning that way
+    t.body = { ...makePerson(m, art, i % 3, i % 2), me: someone(i), style: { calm: 1, search: 0, fight: 0 }, mix: null, startle: 0, rest: 0, dead: 0, fall: null, drop: null, jolt: 0, time: i * 1.7 }; t.body.torso.rotation.order = t.body.head.rotation.order = 'YXZ';      // first turned, then leaning that way
   });
   const bend = (leg, a, b) => { leg.thigh.rotation.set(-a, 0, 0); leg.shin.rotation.set(b, 0, 0); };     // a: knee forward, b: heel back
 
@@ -73,8 +77,8 @@ function makeBodies(scene, art, blood) {
     else { g.rotateX(d.spin[0] * dt); g.rotateY(d.spin[1] * dt); g.rotateZ(d.spin[2] * dt); }
   }
   function reset(t) {
-    const b = t.body; b.arms.add(b.rifle); b.rifle.position.set(...GUN_AT); b.rifle.rotation.set(0, 0, 0); b.run = 0; b.carry(1); b.carry(0); hands(b, 0); b.dead = b.jolt = 0; b.bleed = false; b.fall = b.drop = null;
-    for (const g of [b.hips, b.torso, b.head, b.armL, b.armR, b.arms, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])]) g.rotation.set(0, 0, 0); b.hips.position.set(0, HIP, 0); b.gait = b.turn = b.idle = null; b.mix = [t.mood ? 0 : 1, 0]; b.rest = 0; t.hip = t.chest = t.rot; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
+    const b = t.body; b.arms.add(b.rifle); b.rifle.position.set(...GUN_AT); b.rifle.rotation.set(0, 0, 0); b.carry(1); b.carry(0); hands(b, 0); b.dead = b.jolt = 0; b.bleed = false; b.fall = b.drop = null;
+    for (const g of [b.hips, b.torso, b.head, b.armL, b.armR, b.arms, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])]) g.rotation.set(0, 0, 0); b.hips.position.set(0, HIP, 0); b.gait = b.turn = b.idle = null; b.mix = null; b.rest = b.startle = 0; t.hip = t.chest = t.rot; t.mesh.rotation.set(0, t.rot, 0); for (const l of b.limbs) { l.up.quaternion.copy(l.held[0]); l.fore.quaternion.copy(l.held[1]); }
   }
   function pose(t, dt) {
     const b = t.body, m = t.mesh; if (!b.fall) { b.fall = chooseFall(t); b.way = makeWay(t, b.fall); b.lie = Math.random(); b.from = b.arms.rotation.x; b.grip = b.limbs.map(l => [l.up, l.fore, l.hand].map(g => g.quaternion.clone())); b.last = [b.hips, b.torso, b.head, ...b.legs.flatMap(l => [l.thigh, l.shin, l.foot])].map(g => [g, g.quaternion.clone()]); b.hipAt = b.hips.position.clone(); b.rise = t.rise || 0; b.yaw = t.hip === undefined ? 0 : Math.atan2(Math.sin(t.hip - t.rot), Math.cos(t.hip - t.rot)); dropRifle(t); }
@@ -103,9 +107,14 @@ function makeBodies(scene, art, blood) {
   const LOW = { grip: [0, 0, 0], turn: [0, 0, 0] };      // the mix of all ways to carry the rifle
   // which style they are in, where they glance, and on which leg they rest
   function live(t, dt) {
-    const b = t.body, S = b.style, ran = (a, z) => a + Math.random() * (z - a), to = (k, on, { in: a, out: z }) => b.mix[k] = Math.max(0, Math.min(1, b.mix[k] + (on ? dt / a : -dt / z)));
-    to(0, !t.mood, STYLE.calm); to(1, t.mood === 2, STYLE.fight); S.calm = smooth(b.mix[0]); S.fight = Math.min(1 - S.calm, smooth(b.mix[1])); S.search = 1 - S.calm - S.fight;
+    const b = t.body, S = b.style, ran = (a, z) => a + Math.random() * (z - a), mood = t.mood || 0, X = b.mix ??= { calm: +!mood, fight: +(mood === 2), lift: +!!mood, run: +!!t.running, mood, keep: 0, jump: 9, hard: 0 };
+    const to = (k, goal, w) => { const v = k + 'v', d = X[k] - goal, e = Math.exp(-w * dt), q = ((X[v] || 0) + w * d) * dt; X[k] = goal + (d + q) * e; X[v] = ((X[v] || 0) - w * q) * e; return clamp(X[k]); };      // a spring that doesn't swing back
+    if (mood > X.mood) { X.jump = 0; X.hard = CHANGE.start[X.mood ? 2 : mood - 1]; X.quick = Math.max(CHANGE.combat[0], Math.min(CHANGE.combat[1], CHANGE.ready / Math.max(0.1, t.wait || 0.45))); } X.keep = mood === 2 ? CHANGE.keep : mood ? Math.max(0, X.keep - dt) : 0; const as = X.keep > 0 && !t.running ? 2 : mood, speed = k => as === 2 ? X.quick || CHANGE.combat[1] : CHANGE[k][as];
+    S.calm = to('calm', +!as, speed('style')); S.fight = Math.min(1 - S.calm, to('fight', +(as === 2), as === 1 ? CHANGE.leave : speed('style'))); S.search = 1 - S.calm - S.fight; b.lift = to('lift', +!!as, speed('lift')); b.run = to('run', +!!t.running, CHANGE.run[t.running ? 0 : 1]);
+    X.jump += dt; b.startle = X.hard * X.jump / CHANGE.peak * Math.exp(1 - X.jump / CHANGE.peak);
     const I = b.idle ??= { next: ran(0, 2), side: 0, up: 0, atSide: 0, atUp: 0, shift: ran(2, 8), leg: b.me.leg }, walking = t.moving > 0.3 || t.belt > 0.3;
+    if (X.mood && !mood) Object.assign(I, { next: 1.1, side: 0.55 * I.leg, last: true }); else if (I.last && I.next <= dt) Object.assign(I, { next: 1.4, side: -I.side, last: false }); X.mood = mood;      // giving up: one last look to both sides
+    if (t.eyeing) { I.next = Math.max(I.next, 0.6); I.side = I.up = 0; }      // something is there
     if ((I.next -= dt) <= 0) { const [a, z, w, h] = STYLE.glance[t.mood === 1 ? 'search' : 'calm']; I.next = ran(a, z) * (t.wary ? 0.6 : 1) * b.me.slow; I.side = Math.random() < 0.3 ? 0 : ran(-w, w) * (walking ? 0.7 : 1); I.up = ran(-h * 0.5, h); }
     if ((I.shift -= dt) <= 0) { I.shift = ran(...STYLE.shift) * b.me.slow; I.leg = -I.leg; }
     const k = 1 - Math.exp(-(t.mood === 1 ? 9 : 5) * dt); I.vs = (I.vs || 0) + (I.side - (I.vs || 0)) * k; I.vu = (I.vu || 0) + (I.up - (I.vu || 0)) * k; I.atSide += (I.vs - I.atSide) * k; I.atUp += (I.vu - I.atUp) * k;
@@ -117,16 +126,16 @@ function makeBodies(scene, art, blood) {
         const b = t.body, m = t.mesh; if (t.backup) m.visible = !t.absent; if (t.absent) { if (b.fall) reset(t); continue; }
         if (t.down) { if (b.dead < 3) pose(t, dt); moveRifle(t, dt); continue; }
         if (b.fall) reset(t);
-        b.run = Math.max(0, Math.min(1, (b.run || 0) + (t.running ? dt / 0.35 : -dt / 0.2))); const c = smooth(b.run), up = t.raise * (1 - c);      // c: running, with the rifle in front of the chest. up: rifle at the shoulder
-        const turned = turnBody(t, up, dt), w = walkBody(t, dt), { on } = w; m.position.set(t.x, t.y + t.rise, t.z); m.rotation.set(0, t.hip, 0);      // js/gait.js: which way each part faces, legs and hips
-        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012, S = b.style, I = live(t, dt), low = up * S.search, still = 1 - S.fight * 0.8, loose = (1 - up * 0.75) * b.me.sway, look = I.atSide * (1 - S.fight) * (1 - 0.5 * c);
+        const I = live(t, dt), c = b.run, up = b.lift * (1 - c), jump = b.startle;      // c: running, with the rifle in front of the chest. up: rifle at the shoulder
+        const turned = turnBody(t, t.mood === 2 ? 1 : up, dt), w = walkBody(t, dt), { on } = w; m.position.set(t.x, t.y + t.rise, t.z); m.rotation.set(0, t.hip, 0);      // js/gait.js: which way each part faces, legs and hips
+        b.time += dt; const breath = Math.sin(b.time * 1.7) * 0.012, S = b.style, low = up * S.search, still = 1 - S.fight * 0.8, loose = (1 - up * 0.75) * b.me.sway, look = I.atSide * (1 - S.fight) * (1 - 0.5 * c);
         if (t.jolt) { b.jolt = 1; t.jolt = false; } b.jolt *= Math.exp(-7 * dt); b.beat = (b.beat || 0) + (w.beat - (b.beat || 0)) * (1 - Math.exp(-14 * dt));
         // the shoulders turn against the hips, and the head stays level. With the rifle up all of this is much less, so it keeps pointing the right way
-        b.torso.rotation.set(w.lean + up * 0.09 + c * 0.1 + breath * still + b.me.stoop * S.calm + 0.06 * S.search + 0.075 * S.fight - b.jolt * 0.28, turned.chest - w.yaw * (1 + 0.75 * on * loose) + look * 0.2 * S.calm + b.jolt * 0.3, -w.roll * 0.9 - b.rest * 0.05); t.dip = b.hips.position.y - HIP; t.fore = Math.sin(b.torso.rotation.x) * 0.62;      // where the head and body can be hit
-        b.head.rotation.set(b.jolt * 0.35 - up * 0.06 - c * 0.08 - w.lean * 0.7 - 0.05 * S.search - 0.06 * S.fight - b.me.stoop * 0.6 * S.calm + I.atUp * (1 - S.fight), turned.head + look + w.yaw * 0.75 * on * loose, -up * 0.14 * (1 - low * 0.8) + b.me.tilt * S.calm + b.rest * 0.03);
-        b.arms.rotation.x = (0.75 * (1 - S.calm) + 0.1 * S.calm) * (1 - t.raise) * (1 - c) + STYLE.ready * low - (0.06 * S.search + 0.075 * S.fight) * up - t.pitch * up - up * 0.09 - w.lean * up + b.jolt * 0.35 - b.beat * 0.22 * loose;      // the rifle dips a little with every step
-        const e = Math.max(c, S.calm * (1 - t.raise)), q = e ? c / Math.max(e, c + S.calm * (1 - t.raise)) : 0, [A, B] = PERSON.calm; for (const n of ['grip', 'turn']) for (let j = 0; j < 3; j++) { const calm = A[n][j] + (B[n][j] - A[n][j]) * b.me.hold; LOW[n][j] = calm + (PERSON.carry[n][j] - calm) * q; }
-        b.carry(e, [w.yaw * (0.16 * q + 0.07), b.beat * -0.07 + breath * 0.3, w.yaw * 0.7 * q], LOW);
+        b.torso.rotation.set(w.lean + up * 0.09 + c * 0.1 + breath * still + b.me.stoop * S.calm + 0.06 * S.search + 0.075 * S.fight - jump * 0.1 - b.jolt * 0.28, turned.chest - w.yaw * (1 + 0.75 * on * loose) + look * 0.2 * S.calm + b.jolt * 0.3, -w.roll * 0.9 - b.rest * 0.05); t.dip = b.hips.position.y - HIP; t.fore = Math.sin(b.torso.rotation.x) * 0.62;      // where the head and body can be hit
+        b.head.rotation.set(b.jolt * 0.35 - up * 0.06 - c * 0.08 - w.lean * 0.7 - 0.05 * S.search - 0.06 * S.fight - b.me.stoop * 0.6 * S.calm + I.atUp * (1 - S.fight) - jump * 0.04, Math.max(-1.1, Math.min(1.1, turned.head + look)) + w.yaw * 0.75 * on * loose, -up * 0.14 * (1 - low * 0.8) + b.me.tilt * S.calm + b.rest * 0.03);
+        b.arms.rotation.x = (0.75 * (1 - S.calm) + 0.1 * S.calm) * (1 - b.lift) * (1 - c) + STYLE.ready * low + jump * 0.1 * up - jump * 0.16 * (1 - up) - (0.06 * S.search + 0.075 * S.fight) * up - t.pitch * up - up * 0.09 - w.lean * up + b.jolt * 0.35 - b.beat * 0.22 * loose;      // the rifle dips a little with every step
+        const e = Math.max(c, S.calm * (1 - b.lift)), q = e ? c / Math.max(e, c + S.calm * (1 - b.lift)) : 0, [A, B] = PERSON.calm; for (const n of ['grip', 'turn']) for (let j = 0; j < 3; j++) { const calm = A[n][j] + (B[n][j] - A[n][j]) * b.me.hold; LOW[n][j] = calm + (PERSON.carry[n][j] - calm) * q; }
+        b.carry(e < 0.001 ? 0 : e, [w.yaw * (0.16 * q + 0.07), b.beat * -0.07 + breath * 0.3, w.yaw * 0.7 * q], LOW);
       }
     },
   };
