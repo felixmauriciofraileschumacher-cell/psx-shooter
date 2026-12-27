@@ -263,7 +263,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
 
   // --- placeholder sound, made from noise ---
-  let ac = null, out = null, amb = null, chopper = null, bangs = null, own = null, ambVolume = 1, muted = false, endSuccess = null;      // every sound goes through `out`
+  let ac = null, out = null, amb = null, chopper = null, bangs = null, own = null, ambVolume = 1, droneVolume = 1, muted = false, endSuccess = null;      // every sound goes through `out`
   function noise(len, freq, vol, delay = 0, pan = 0) {
     if (!ac) return; const t = ac.currentTime + delay, n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
@@ -471,13 +471,13 @@ function makeViewmodel(world, onHurt, blood, tex) {
       const soft = 1 - Math.exp(-GUNLIGHT.speed * dt), lit = outside ? 0.88 : 1; sky.intensity += (0.7 * lit * bright * day - sky.intensity) * soft; sun.intensity += (0.54 * lit * lit * bright ** 1.4 * day - sun.intensity) * soft; sun.color.lerp(inSun ? daySun : warmth > 0.5 ? warmSun : coolSun, soft);
     },
     get sight() { return sight; },
-    ambience(dt, playing) { if (amb) { amb.setVolume(ambVolume); amb.update(dt, playing, !outdoors()); } if (own) own.update(dt, playing, ambVolume); },
+    ambience(dt, playing) { if (amb) { amb.setVolume(ambVolume); amb.update(dt, playing, !outdoors()); } if (own) own.update(dt, playing, droneVolume); },
     rotor(place, playing) { if (chopper) chopper.update(place, playing, !outdoors()); },      // the Black Hawk
     setMute(on) { muted = on; if (out) out.gain.setTargetAtTime(on ? 0 : 1, ac.currentTime, 0.02); },
     sleep(on) { if (ac) on ? ac.suspend() : ac.resume(); },      // all sound stops while the game's tab is in the background
     get volume() { return out && out.gain.value; },
     menuSound(name) { const wait = muted ? 0.06 : 0; this.wake(); if (ac) sounds[name](wait); },      // the wait lets the click that turns sound back on be heard
-    setAmbience(v) { ambVolume = v; },
+    setAmbience(v) { ambVolume = v; }, setDrone(v) { droneVolume = v; },
     clear() { if (own) own.silence(); for (const m of marks) world.remove(m); marks.length = nextMark = 0; for (const m of doorMarks) m.removeFromParent(); doorMarks.length = 0; blood.clear(); for (const s of smoke) scene.remove(s.o); smoke.length = heat = 0; dead = 0; reach = null; reachW = 0; doorT = hitT = 9; for (const k of [hitF, hitS, gunF, gunS]) k.x = k.v = 0; folder.visible = false; },
     view,
     prepare(renderer) { renderer.compile(scene, cam); lensPic.prepare(renderer); },

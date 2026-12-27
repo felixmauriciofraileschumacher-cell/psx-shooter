@@ -5,7 +5,7 @@ const OWN = {
   gear: { walk: 0.05, run: 0.12, crouch: 0.02, move: 0.1, buckle: 0.3 },      // rustling while walking, running, sneaking, and when you crouch, stand up or land. buckle: chance of a soft clink while running
   // from: this much health or less. rate: beats per minute at that health and close to death. loud, calm: volume right after a hit and once you have calmed down, over so many seconds
   heart: { from: 50, rate: [82, 122], loud: 0.5, calm: 0.17, over: 14 },
-  drone: 0.2,      // in the menus, on top of the Ambience setting
+  drone: 0.16,      // in the menus, with the Dev setting Menu music at 4
   fail: 0.6, failAt: 0.45,      // when you die: loudness, seconds after the shot
   kinds: 5,
 };
@@ -55,9 +55,9 @@ function makeOwnSounds(ac, out, { clip, grains, ring, R }) {
     },
     died() { ending = play('fail', OWN.fail, { delay: OWN.failAt, vary: 0 }); },
     silence() { hush(ending, 0.06); ending = null; },
-    // every frame. volume: the Ambience setting, 1 = standard
+    // every frame. volume: the Dev setting Menu music, 1 = standard
     update(dt, playing, volume) {
-      const menu = !playing && life.over !== 'won' && ac.state === 'running'; if (menu && !drone) drone = startDrone(); else if (!menu && drone) { hush(drone, 0.2); drone = null; } if (drone) drone.g.gain.setTargetAtTime(OWN.drone * volume, ac.currentTime, 1.4);
+      const menu = !playing && life.over !== 'won' && ac.state === 'running'; if (menu && !drone) { drone = startDrone(); drone.age = 0; } else if (!menu && drone) { hush(drone, 0.2); drone = null; } if (drone) { drone.age += dt; drone.g.gain.setTargetAtTime(OWN.drone * volume, ac.currentTime, drone.age < 4 ? 1.4 : 0.1); }      // comes in slowly, then follows the slider at once
       if (life.health < health) calm = 0; health = life.health; if (!playing || life.over) return; calm += dt; if (player.crouched !== low) { low = player.crouched; play('gear', OWN.gear.move, { vary: 0.15 }); }
       const H = OWN.heart; if (health > H.from) { beat = 0; return; } if ((beat -= dt) > 0) return; const near = 1 - health / H.from;
       beat = 60 / (H.rate[0] + (H.rate[1] - H.rate[0]) * near); play('heart', H.calm + (H.loud - H.calm) * Math.max(0, 1 - calm / H.over), { vary: 0.02 });

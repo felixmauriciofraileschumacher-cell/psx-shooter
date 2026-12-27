@@ -41,6 +41,10 @@ else {
   const amb = $('amb'); try { amb.value = localStorage.getItem('ambience') ?? 4; } catch { /* storage off */ }
   const setAmb = () => { $('ambval').textContent = amb.value; arms.setAmbience(amb.value / 5); }; setAmb();
   amb.oninput = () => { setAmb(); try { localStorage.setItem('ambience', amb.value); } catch { /* storage off */ } };
+  // --- the drone in the menus (js/own.js): 0 is off, 4 is standard ---
+  const hum = $('hum'); try { hum.value = localStorage.getItem('menuMusic') ?? 4; } catch { /* storage off */ }
+  const setHum = () => { $('humval').textContent = hum.value; arms.setDrone(hum.value / 4); }; setHum();
+  hum.oninput = () => { setHum(); try { localStorage.setItem('menuMusic', hum.value); } catch { /* storage off */ } };
   // --- field of view (up and down, in degrees) and mute ---
   const fovBar = $('fov'); try { fovBar.value = localStorage.getItem('fov') || 90; } catch { /* storage off */ }
   const showFov = () => $('fovval').textContent = fovBar.value; showFov();
@@ -81,7 +85,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'menuMusic', 'enemyCount', 'ammoCount', 'frameRate', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });
