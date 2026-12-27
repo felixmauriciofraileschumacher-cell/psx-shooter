@@ -83,7 +83,7 @@ function shootRay(o, d, houseOnly, skip) {      // skip: a door to ignore, becau
     if (k.slide) { see(rayBox(o, d, doorBox(k)), { kind: 'door', door: k }); continue; }
     see(rayTurned(o, d, k.axis === 'x' ? k.from : k.at, k.y, k.axis === 'x' ? k.at : k.from, doorAngle(k), leaf), { kind: 'door', door: k });
   }
-  if (!houseOnly) for (const t of targets) if (!t.down) for (const b of BODY) { const lean = (t.fore || 0) * b.lean, rot = (b.part === 'legs' ? t.hip : t.chest) ?? t.rot; see(rayTurned(o, d, t.x + Math.sin(rot) * lean, t.y + (t.rise || 0) + (b.lean ? t.dip || 0 : 0), t.z + Math.cos(rot) * lean, rot, b), { kind: 'target', target: t, part: b.part }); }
+  if (!houseOnly) for (const t of targets) if (!t.down) for (const b of BODY) { const lean = (t.fore || 0) * b.lean, aside = (t.aside || 0) * b.lean, rot = (b.part === 'legs' ? t.hip : t.chest) ?? t.rot; see(rayTurned(o, d, t.x + Math.sin(rot) * lean + Math.cos(rot) * aside, t.y + (t.rise || 0) + (b.lean ? t.dip || 0 : 0), t.z + Math.cos(rot) * lean - Math.sin(rot) * aside, rot, b), { kind: 'target', target: t, part: b.part }); }
   best.p = [0, 1, 2].map(i => o[i] + d[i] * best.t);
   return best;
 }
@@ -106,7 +106,7 @@ function fireOnce() {
   const r = spread * Math.sqrt(Math.random()), a = Math.random() * 6.283;
   const eye = [head.x, head.y, head.z], way = aimWay(r * Math.cos(a), r * Math.sin(a)), { hit: first, last: hit, dir, passed } = shootPath(eye, way, (o, d, skip) => shootRay(o, d, false, skip)), keep = passed ? GUN.through || THROUGH[gun.which] : 1;
   shootGlass(eye, way, first.t); if (passed) shootGlass(first.p, dir, hit.t);
-  if (hit.target) { hit.target.jolt = true; hit.target.hurt = { dir, part: hit.part }; hit.target.hits += (hit.part === 'head' ? GUN.bodyHits : (hit.part === 'legs' ? LEGS : 1) * powerAt(first.t + (passed ? hit.t : 0))) * keep; if (hit.target.hits >= GUN.bodyHits) { hit.target.down = true; life.events.push({ type: 'die', from: hit.target, head: hit.part === 'head' }); } foeHit(hit.target); }
+  if (hit.target) { hit.target.jolt = true; hit.target.hurt = { dir, part: hit.part, p: hit.p }; hit.target.hits += (hit.part === 'head' ? GUN.bodyHits : (hit.part === 'legs' ? LEGS : 1) * powerAt(first.t + (passed ? hit.t : 0))) * keep; if (hit.target.hits >= GUN.bodyHits) { hit.target.down = true; life.events.push({ type: 'die', from: hit.target, head: hit.part === 'head' }); } foeHit(hit.target); }
   gun.ammo--; gun.shots++;
   gun.climb += GUN.kick + (aimed('aimKick') - GUN.kick) * gun.aim; p.yaw += (Math.random() - 0.5) * GUN.sideKick;
   gun.events.push({ type: 'shot', hit: first }); makeNoise(p.x, p.y, p.z, GUN.hear);

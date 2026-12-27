@@ -24,7 +24,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function resetFoe(t) {
   [t.x, t.y, t.z] = t.home;
-  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, stuck: 0, repath: 0 });
+  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
 }
 // put everyone in place. With no number given, picks a random layout, never the same one twice running.
 function useLayout(n) {
@@ -152,7 +152,7 @@ function foeFire(t) {
   const see = (o, dir, skip) => { const hit = shootRay(o, dir, true, skip); let near = Infinity; parts.forEach((b, i) => { const h = rayBox(o, dir, b); if (h && h.t < near) { near = h.t; part = ['legs', 'body', 'head'][i]; } });
     struck = near < hit.t; if (struck) { hit.t = near; hit.kind = 'player'; hit.p = o.map((v, i) => v + dir[i] * near); } return hit; };
   const { hit, last, dir, passed } = shootPath(o, way, see);
-  life.events.push({ type: 'ak', from: t, dir: way, hit }); shootGlass(o, way, hit.t, t); if (passed) shootGlass(hit.p, dir, last.t, t);
+  life.events.push({ type: 'ak', from: t, dir: way, hit }); t.kick = true; shootGlass(o, way, hit.t, t); if (passed) shootGlass(hit.p, dir, last.t, t);
   makeNoise(a[0], a[1] - 1.3, a[2], FOE.hearAK, t);     // everyone in earshot turns towards the player
   if (struck) hurtPlayer(t, part, passed ? THROUGH.ak : 1);
 }
