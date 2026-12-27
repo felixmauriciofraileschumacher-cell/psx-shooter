@@ -1,7 +1,7 @@
 // Your soldier as a whole person, for the model viewer now and a view from behind later. The game itself still uses soldier.js: only trunk and legs, with the feet set back so you see them when you look down.
 // Trunk, belt, legs and boots are the same shapes as there. New here: arms, gloves (from hand.js), head with helmet, headset, black balaclava and four-tube night vision goggles, which are always down and on.
 // arm: shoulder joint [to the side, above the hips, forward], upper and fore: metres. head: base of the skull above the hips. out and bend: how the arms are held while the skin is modelled, in radians
-const WHOLE = { arm: [0.183, 0.418, -0.004], upper: 0.285, fore: 0.255, head: 0.518, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null,
+const WHOLE = { arm: [0.183, 0.418, -0.004], upper: 0.285, fore: 0.255, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null,
   relaxed: { fingers: [[-26, -16, -8], [-22, -14, -8], [-18, -12, -8], [-14, -10, -6]], thumb: [-12, -14, -8] } };
 // The skeleton goes on where the one in soldier.js ends: 14 head, then for each arm: half shoulder, upper arm, half elbow, forearm. k: 0 = right, 1 = left
 const WHOLE_HEAD = 14, WHOLE_ARM = k => 15 + k * 4;
@@ -91,13 +91,14 @@ function shapeWhole() {
     // --- head. Heights from the base of the skull ---
     const { turned, skullAt } = headForm(tool), hy = H + WHOLE.head; tool.T = new THREE.Matrix4().makeTranslation(0, hy, 0); tool.W = () => [[HEAD, 1]];
     { const ys = [0.118, 0.129, 0.1385, 0.1455, 0.1525, 0.161, 0.17, 0.184, 0.2, 0.215]; net('foeFace0', 24, ys.length - 1, (u, v, i, j) => { const a = turned(u), { p, s } = skullAt(a, ys[j]); return { p, s: s * 0.72, uv: [u, ys[j] / 0.268] }; }, { cap0: 0.5, cap1: true }); }
-    // black balaclava: covers the whole head and neck and is tucked into the collar. One opening for both eyes, with a hem around it
-    tool.W = p => { const k = ease((p.y - hy + 0.075) / 0.1); return [[CHEST, 1 - k], [HEAD, k]]; };
-    { const EYES = 0.149, open = q => 0.0195 * Math.sqrt(Math.max(0, 1 - (q / 0.86) ** 4)), hem = (y, q) => { const o = open(q); return o > 0.002 ? 0.0016 * hill(Math.abs(y - EYES) - o - 0.0035, 0.0022) : 0; };
+    // black balaclava: follows the jaw, then the narrower neck, and disappears into the collar. One small opening for both eyes, with a hem around it
+    tool.W = p => { const k = ease((p.y - hy + 0.035) / 0.07); return [[CHEST, 1 - k], [HEAD, k]]; };
+    { const EYES = 0.1475, open = q => 0.0118 * Math.sqrt(Math.max(0, 1 - (q / 0.74) ** 4)), hem = (y, q) => { const o = open(q); return o > 0.002 ? 0.0016 * hill(Math.abs(y - EYES) - o - 0.0035, 0.0022) : 0; };
       const knit = (a, y, rim, out) => { const L = skullAt(a, y).p, l = Math.hypot(L.x, L.z) || 1; return V(L.x + L.x / l * out, y, L.z + L.z / l * out); }, edge = q => 0.0042 - 0.008 * ease(open(q) / 0.006);
-      net('balaclava', 40, 20, (u, v, i, j) => {
-        const a = turned(u), q = Math.abs(a), rim = j === 20, top = EYES - open(q), y = -0.085 + (top + 0.085) * Math.min(1, v * 20 / 19), low = clamp((0.045 - y) / 0.09), fold = low * (0.0035 * Math.sin(y * 210 + 1.7 * Math.sin(a * 1.5 + 0.6)) + 0.0018 * Math.sin(a * 5 + y * 90)) + (1 - low) * 0.0006 * Math.sin(y * 230 + 2 * Math.cos(a)), p = knit(a, Math.max(0.03, y), rim, rim ? edge(q) : 0.0042 + fold + hem(y, q));
-        p.y = y; p.x *= 1 + 0.32 * low; p.z = p.z * (1 + 0.04 * low) - 0.01 * low; return { p, uv: [u * 0.5, y], s: rim ? 0.6 : 0.95 + fold * 30 };
+      net('balaclava', 40, 24, (u, v, i, j) => {
+        const a = turned(u), q = Math.abs(a), rim = j === 24, top = EYES - open(q), y = -0.035 + (top + 0.035) * Math.min(1, v * 24 / 23), jaw = knit(a, Math.max(0.014, y), rim, rim ? edge(q) : 0.0042 + 0.0006 * Math.sin(y * 230 + 2 * Math.cos(a)) + hem(y, q)); if (y > 0.1) return { p: jaw, uv: [u * 0.5, y], s: rim ? 0.6 : 0.95 };
+        const fold = 0.0011 * Math.sin(y * 330 + 1.5 * Math.sin(a * 2)), neck = V(Math.sin(a) * (0.057 + fold), y, Math.cos(a) * (0.06 + fold) - 0.011), J = Math.hypot(jaw.x, jaw.z), N = Math.hypot(neck.x, neck.z), k = ease((J - N) / 0.009 + 0.5), p = neck.lerp(jaw, k); p.y = y;
+        return { p, uv: [u * 0.5, y], s: (0.95 + fold * 60 * (1 - k)) * (1 - 0.3 * hill(y - 0.012, 0.014) * clamp(Math.cos(a))) };      // darker in the shadow under the chin
       });
       net('balaclava', 40, 9, (u, v, i, j) => { const a = turned(u), q = Math.abs(a), rim = j === 0, low = EYES + open(q), y = low + (0.222 - low) * Math.max(0, (j - 1) / 8); return { p: knit(a, y, rim, rim ? edge(q) : 0.0042 + hem(y, q)), uv: [u * 0.5, y], s: rim ? 0.6 : 0.95 }; }); }
     tool.W = () => [[HEAD, 1]];
@@ -117,7 +118,7 @@ function shapeWhole() {
       along('gunDark', cup, [[0, 0.034, 0.028, 0.9], [0.004, 0.041, 0.033, 1.3], [0.015, 0.041, 0.033, 1.3], [0.018, 0.036, 0.029, 1]], 18, { sub: 1, square: 0.9 }); along(gear, cup, [[0.016, 0.034, 0.027, 0.7], [0.018, 0.0395, 0.0315, 1], [0.033, 0.038, 0.03, 1.08], [0.04, 0.031, 0.024, 1.15], [0.042, 0.022, 0.016, 1.15]], 18, { sub: 1, cap1: 1.15, square: 0.86 });
       along(black, cup, [[0.041, 0.015, 0.0105, 1], [0.0445, 0.0135, 0.009, 1.3]], 10, { sub: 1, cap1: 1.2, square: 0.7 });
       band(black, [V(s * 0.113, 0.135, -0.036), V(s * 0.117, 0.168, -0.034), V(s * 0.107, 0.2, -0.026)], 0.0035, 0.0055, 1.35);
-      band(black, [V(s * 0.088, 0.186, 0.048), V(s * 0.0745, 0.125, 0.05), V(s * 0.066, 0.075, 0.05), V(s * 0.05, 0.035, 0.066), V(s * 0.022, 0.018, 0.088), V(0, 0.017, 0.0925)], 0.0045, 0.0075, 1.1); band(black, [V(s * 0.066, 0.075, 0.05), V(s * 0.064, 0.07, 0), V(s * 0.077, 0.1, -0.06), V(s * 0.072, 0.13, -0.088)], 0.0035, 0.007, 1);      // chin strap
+      band(black, [V(s * 0.088, 0.186, 0.048), V(s * 0.0745, 0.125, 0.05), V(s * 0.066, 0.075, 0.05), V(s * 0.052, 0.04, 0.062), V(s * 0.026, 0.0225, 0.08), V(0, 0.02, 0.0855)], 0.0045, 0.0075, 1.1); band(black, [V(s * 0.066, 0.075, 0.05), V(s * 0.064, 0.07, 0), V(s * 0.077, 0.1, -0.06), V(s * 0.072, 0.13, -0.088)], 0.0035, 0.007, 1);      // chin strap
       // the outer goggles have a small cap each, and share a housing with the inner ones
       pouch(black, s * 0.045, 0.1705, 0.146, 0.029, 0.0085, 0.021, s * 0.3, { puff: 0.001, shade: 1.35 });
     });
