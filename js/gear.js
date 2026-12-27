@@ -224,9 +224,9 @@ hollow(T, B, [[0.0198, S, 1.1], [0.0178, S, 1.1], [0.0172, S + 0.0007, 0.8], [0.
   finish(left);
 
   // Right hand: on the pistol grip, first finger on the trigger, see RIFLE_RIGHT in js/hand.js. All rifles share one skin, because it takes a moment to build.
-  const right = group(), H = RIFLE_RIGHT; right.position.set(GRIP_AT[0], GRIP_AT[1] - low, GRIP_AT[2]); const own = H.skin ??= handSkin([0, 0, 0], () => 1, H); skin += own.triangles; right.add(new THREE.Mesh(own.cloth, material('glove')), new THREE.Mesh(own.pads, material('gloveDark')));
+  const right = group(), H = RIFLE_RIGHT; right.position.set(GRIP_AT[0], GRIP_AT[1] - low, GRIP_AT[2]); const own = H.skin ??= handSkin([0, 0, 0], () => 1, H); skin += own.triangles; const rightRig = handRig(own, material, [0, 0, 0], H.bones()); right.add(...rightRig.meshes, ...rightRig.bones);
   { const W = H.bones().wrist.toArray(), E = W.map((v, i) => v + H.elbow[i]), at = k => W.map((v, i) => v + (E[i] - v) * k), wide = [-0.1, 0.9, 0.55];
     limb('gloveDark', [[...at(-0.05), 0.034, 0.0255, 0.85], [...at(-0.04), 0.0352, 0.0268, 1.1], [...at(0.03), 0.0346, 0.026, 1.05]], 12, wide, { cap0: true }); jacketSleeve(limb, at, wide, H.sleeve); }
   finish(right);
-  return { selector, mag, rounds, left, right, sights: { xps, vortex }, scope: scope && { lens: scope.lens, group: scopeAt }, module: !sr, setSight, grip: new THREE.Vector3(0, y, Z), pose: rig.pose, joints, magAt, turned: H1.turned || null, triangles: b.triangles + skin };
+  return { selector, mag, rounds, left, right, sights: { xps, vortex }, scope: scope && { lens: scope.lens, group: scopeAt }, module: !sr, setSight, grip: new THREE.Vector3(0, y, Z), pose: rig.pose, finger: rightRig.pose, joints, magAt, turned: H1.turned || null, triangles: b.triangles + skin };
 }

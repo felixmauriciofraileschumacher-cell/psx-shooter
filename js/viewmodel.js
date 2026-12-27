@@ -35,12 +35,19 @@ const RELOAD = [
   [0, null, null, 'guard'], [0.08, [-0.012, 0, 0.004], [0, 0, 0], 'open'], [0.21, [-0.032, -0.198, -0.049], [1.265, 0.202, 0.148], 'open'], [0.26, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'], [0.29, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'],
   [0.42, [-0.036, -0.448, -0.007], [1.265, 0.202, 0.148], 'mag'], [0.47, [-0.036, -0.448, -0.007], [1.265, 0.202, 0.148], 'mag'], [0.61, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'], [0.65, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'],
   [0.7, [-0.032, -0.198, -0.049], [1.265, 0.202, 0.148], 'open'], [0.76, [-0.056, -0.1, 0.06], [0.7, 0, 0], 'flat'], [0.78, [-0.049, -0.1, 0.06], [0.7, 0, 0], 'flat'], [0.89, [-0.012, 0, 0.004], [0, 0, 0], 'open'], [1, null, null, 'guard']];
+// The same with rounds left: the bolt is still closed, so no slap on the bolt release. A short tug to check that the magazine holds, then back to the handguard. It takes just as long.
+const RELOAD_KEPT = [...RELOAD.slice(0, 9), [0.7, [0.012, -0.203, -0.061], [1.265, 0.202, 0.148], 'mag'], [0.75, [0.013, -0.198, -0.061], [1.265, 0.202, 0.148], 'mag'], [0.8, [-0.032, -0.198, -0.049], [1.265, 0.202, 0.148], 'open'], [0.93, [-0.012, 0, 0.004], [0, 0, 0], 'open'], [1, null, null, 'guard']];
+// Switching weapons. low: where a gun goes when it is put away and where the other one comes from: [x, y, z] in metres and [nose, turn, roll] in radians. The rifle hangs down across your chest, the pistol goes to the holster on your right hip. late: under 1 = the muzzle follows later than the gun when drawing, and leads when putting away.
+// hand: the left hand leaves the handguard and takes hold of it again (a moment in RELOAD). settle: the small push at the end of drawing
+const DRAW = { rifle: { low: [-0.07, -0.25, 0.02], turn: [-0.6, 0.7, 0.6] }, pistol: { low: [0.07, -0.22, 0.13], turn: [-0.9, -0.2, -0.3] }, late: 0.7, hand: 0.15, settle: 0.22 };
+// The trigger finger, first finger of the right hand, in degrees like GRIPS. ready: touching the trigger, pull: a shot, off: straight along the gun, whenever you can't shoot: running, reloading, looking at the magazine, switching. raise: and that much upwards. hold: seconds a pull takes
+const TRIGGER = { ready: [0, -6, -5], pull: [1, 4, 3], off: { rifle: [-3, -50, -33], pistol: [-3, -24, -22] }, raise: { rifle: 4, pistol: 17 }, hold: 0.07 };
 const LIFT = { nose: 0.22, roll: 0.4, x: 0, y: -0.025, z: 0 };      // how the rifle tips while reloading. The magazine swap stays below the screen, by choice
-// Bumps during a rifle reload, each at its moment (0 to 1), in time with the sounds. up: the gun moves up (or down), tip: muzzle up, roll: twist, view: how much the camera nods along.
+// Bumps during a rifle reload, each at its moment (0 to 1), in time with the sounds. last: only when the gun was empty, up: the gun moves up (or down), tip: muzzle up, roll: twist, view: how much the camera nods along.
 const BUMPS = [
   { at: 0.29, up: -0.35, tip: -1.1, roll: 0.9, view: -0.12 },      // the old magazine is pulled out
   { at: 0.605, up: 0.95, tip: 2.6, roll: -1.5, view: 0.5 },        // the new one is pushed in
-  { at: 0.77, up: 0.2, tip: 0.8, roll: 1.8, view: 0.15 },          // the hand hits the bolt release
+  { at: 0.77, up: 0.2, tip: 0.8, roll: 1.8, view: 0.15, last: true },          // the hand hits the bolt release
 ];
 const HANDLING = 0.011;      // the constant wobble while both hands are busy, in radians
 // The pistol reload. down: how far it sinks in metres, so the magazine swap stays below the screen but the gun stays in view. nose: muzzle up, roll: sideways tilt, turn: muzzle inwards, in radians.
@@ -48,7 +55,7 @@ const HANDLING = 0.011;      // the constant wobble while both hands are busy, i
 const DIP = { down: 0.055, nose: 0.3, roll: 0.35, turn: 0.09, side: 0.01, back: 0.018, brace: 0.006, wobble: 0.013, bumps: [
   { at: 0.085, up: -0.12, tip: 0.5, roll: -0.7, view: 0 },         // the thumb presses the magazine release
   { at: 0.585, up: 0.5, tip: 1.8, roll: -0.8, view: 0.25 },        // the new magazine is pushed in
-  { at: 0.835, up: -0.12, tip: -0.9, roll: 0.6, view: 0.08 },      // the slide snaps forward
+  { at: 0.835, up: -0.12, tip: -0.9, roll: 0.6, view: 0.08, last: true },      // the slide snaps forward
 ] };
 // Looking at the magazine (hold R). gun: how the rifle rises [x, y, z] and turns, at: where the middle of the magazine is in front of your eye, turn: how it is turned, slide: how far the hand moves down along it, so the window stays free, out: metres straight down before it leaves the rifle.
 // Pistol: it sinks as in a reload (DIP) and the left hand brings its magazine up. at, turn: as above, lean: how much more the magazine leans than a rifle's, hand: where the hand sits on it compared with a rifle's magazine
@@ -105,10 +112,10 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
 
   // --- left hand: moves between the lines of RELOAD, and the magazine follows it while held ---
-  let lifted = 0, broken = 0, looked = 0; const lp = new THREE.Vector3(), handAt = (k, i) => { const [, p, r] = RELOAD[k], g = rifle.grip; return i ? r || [0, 0, 0] : !p ? [g.x, g.y, g.z] : p[1] === 0 ? [g.x + p[0], g.y + p[1], g.z + p[2]] : p.map((v, n) => v + rifle.magAt[n]); };
+  let moves = RELOAD, kept = false, lifted = 0, broken = 0, looked = 0; const lp = new THREE.Vector3(), handAt = (k, i) => { const [, p, r] = moves[k], g = rifle.grip; return i ? r || [0, 0, 0] : !p ? [g.x, g.y, g.z] : p[1] === 0 ? [g.x + p[0], g.y + p[1], g.z + p[2]] : p.map((v, n) => v + rifle.magAt[n]); };
   const bent = (name, f) => { const l = f < 4 ? GRIPS[name].fingers : GRIPS[name].thumb, d = rifle.turned; return d && name !== 'guard' ? l.map((v, k) => v + d[f][k]) : l; };      // the MCX hand starts from a wider grip, so it needs other angles to reach the same shape
   function moveLeft(t) {
-    let k = 0; while (k < RELOAD.length - 2 && t > RELOAD[k + 1][0]) k++; const A = RELOAD[k], B = RELOAD[k + 1]; const smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, raw = (t - A[0]) / (B[0] - A[0]), s = smooth(raw), mid = (a, b, s) => a.map((v, i) => v + (b[i] - v) * s);
+    const RELOAD = moves; let k = 0; while (k < RELOAD.length - 2 && t > RELOAD[k + 1][0]) k++; const A = RELOAD[k], B = RELOAD[k + 1]; const smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, raw = (t - A[0]) / (B[0] - A[0]), s = smooth(raw), mid = (a, b, s) => a.map((v, i) => v + (b[i] - v) * s);
     const p = mid(handAt(k, 0), handAt(k + 1, 0), s); left.rotation.set(...mid(handAt(k, 1), handAt(k + 1, 1), s)); left.position.set(...p).sub(lp.copy(rifle.grip).applyEuler(left.rotation));      // turns around the middle of the grip
     rifle.pose({ fingers: [0, 1, 2, 3].map(i => mid(bent(A[3], i), bent(B[3], i), smooth(raw * (1 + RIPPLE * 3) - RIPPLE * i))), thumb: mid(bent(A[3], 4), bent(B[3], 4), s) });
     mag.rotation.set(0, 0, 0); const held = handAt(3, 0); if (t > RELOAD[4][0] && t < RELOAD[7][0]) mag.position.set(p[0] - held[0], p[1] - held[1], p[2] - held[2]); else mag.position.set(0, 0, 0);
@@ -238,7 +245,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     // menu: a hard little switch for buttons, a light tick for each step of a slider
     click(wait) { noise(0.014, 5200, 0.3, wait); noise(0.035, 1100, 0.4, wait + 0.006); noise(0.012, 3600, 0.16, wait + 0.045); },
     tick() { noise(0.012, 3200, 0.22); },
-    reload() { if (gun.which === 'pistol') { noise(0.03, 2600, 0.3, 0.15); noise(0.05, 1900, 0.4, 1.05); noise(0.04, 3400, 0.45, 1.5); return; } noise(0.04, 2500, 0.3, 0.66); noise(0.05, 1800, 0.45, 1.4); noise(0.05, 3200, 0.4, 1.77); },
+    reload() { const last = !gun.ammo; if (gun.which === 'pistol') { noise(0.03, 2600, 0.3, 0.15); noise(0.05, 1900, 0.4, 1.05); if (last) noise(0.04, 3400, 0.45, 1.5); return; } noise(0.04, 2500, 0.3, 0.66); noise(0.05, 1800, 0.45, 1.4); if (last) noise(0.05, 3200, 0.4, 1.77); else noise(0.03, 1500, 0.14, 1.6); }      // the last sound is the bolt or slide closing, only when the gun was empty,
   };
 
   // --- enemy gunfire: flash, tracer and a loud crack from the right direction ---
@@ -302,15 +309,15 @@ function makeViewmodel(world, onHurt, blood, tex) {
   const spring = (k, c) => ({ x: 0, v: 0, to(target, dt) { const n = Math.ceil(dt / 0.006), h = dt / n; for (let i = 0; i < n; i++) { this.v += ((target - this.x) * k - this.v * c) * h; this.x += this.v * h; } return this.x; } });
   const turnX = spring(85, 10.5), turnY = spring(95, 12), pushX = spring(75, 9.5), pushZ = spring(80, 11), strafe = spring(52, 8.5), twist = spring(260, 22), jerk = spring(260, 22), stride = spring(120, 21), flip = spring(210, 19), press = spring(190, 20), bumpY = spring(330, 15), bumpX = spring(330, 15), bumpZ = spring(280, 14), dipY = spring(95, 14), dipX = spring(75, 12), dipZ = spring(60, 10), dipTurn = spring(50, 9.5), landY = spring(230, 21), landX = spring(170, 17), landZ = spring(130, 15), trail = spring(90, 15), seatZ = spring(300, 21), seatR = spring(260, 19), duckS = spring(85, 11), leanS = spring(80, 10), sinkY = spring(150, 19), sinkX = spring(150, 19), joltX = spring(1300, 36), joltY = spring(1300, 36), view = { x: 0, y: 0, roll: 0, shake: 0, pitch: 0, yaw: 0 }; let clock = 0, avX = 0, avZ = 0;
   let lightAt = null, lightT = 0, bright = 1, warmth = 1, day = 1, inSun = false; const daySun = new THREE.Color(); const warmSun = new THREE.Color(0xffc090), coolSun = new THREE.Color(0xc4c8d4);
-  let stepRoll = 0, lensOn = 0; const lensAt = new THREE.Vector3();
-  let aimWas = 0, runWas = 0, rising = 1, tired = 0, lung = 0, deep = 1, deepNow = 1, floorY = player.y, climb = 0, falling = 0; const outOf = (list, small) => list[player.crouched ? 2 : player.sprinting ? 1 : 0] * (small || 1);
+  let stepRoll = 0, wasT = 0, lensOn = 0; const lensAt = new THREE.Vector3();
+  let lowRoll = 0, lowWas = 0, off = 0, pullT = 0, aimWas = 0, runWas = 0, rising = 1, tired = 0, lung = 0, deep = 1, deepNow = 1, floorY = player.y, climb = 0, falling = 0; const outOf = (list, small) => list[player.crouched ? 2 : player.sprinting ? 1 : 0] * (small || 1);
   let bumpT = 0, flipT = 0, pressT = 0, kick = 0, bob = 0, swayX = 0, swayY = 0, py = player.yaw, pp = player.pitch, flashT = 0, steps = 0, dead = 0, slideT = 9, ownT = 0;
   return {
     wake() { if (endSuccess) { endSuccess(); endSuccess = null; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!out) { out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(limiter(ac)); } amb = amb || makeAmbience(ac, out); chopper = chopper || makeHawkSound(ac, out); loadVoices(ac); } catch { /* no sound */ } },
     update(dt) {
       for (const e of gun.events.splice(0)) {
         sounds[e.type === 'shot' && gun.which === 'pistol' ? 'pistol' : e.type](e); if (e.type === 'mode') flipT = FLIP.hold; if (e.type === 'checked') { bumpY.v += 0.3; bumpX.v += 1.1; bumpZ.v -= 0.6; joltX.v += 0.2; } if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.6 : 1; joltX.v += BREAK.jolt * k; joltY.v += BREAK.jolt * k * (Math.random() < 0.5 ? -0.6 : 0.6); bumpZ.v += BREAK.shove * k; bumpX.v += BREAK.shove * 0.6 * k * (Math.random() - 0.5); } if (e.type !== 'shot') continue;
-        kick = 1; const hard = SHAKE.shot.jolt * (1 - (1 - SHAKE.shot.aimed) * gun.aim); joltX.v += hard * (0.7 + Math.random() * 0.5); joltY.v += hard * (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4); twist.v += (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random()) * RECOIL.twist; jerk.v += (Math.random() - 0.5) * RECOIL.swing; shotSmoke(); flashT = 0.03; flash.rotation.z = Math.random() * 3; impact(e.hit);
+        kick = 1; pullT = TRIGGER.hold; off = 0; const hard = SHAKE.shot.jolt * (1 - (1 - SHAKE.shot.aimed) * gun.aim); joltX.v += hard * (0.7 + Math.random() * 0.5); joltY.v += hard * (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4); twist.v += (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random()) * RECOIL.twist; jerk.v += (Math.random() - 0.5) * RECOIL.swing; shotSmoke(); flashT = 0.03; flash.rotation.z = Math.random() * 3; impact(e.hit);
         if (gun.which === 'pistol') { slideT = 0; ownT = 0.045; if (akT <= 0) akLight.position.set(head.x - Math.sin(player.yaw) * 0.8, head.y - 0.05, head.z - Math.cos(player.yaw) * 0.8); }
         bit(root, brass, [0.005, 0.005, 0.018], [0.018, hold.bore + 0.004, hold.port], [0.9 + Math.random() * 0.4, 0.5 + Math.random() * 0.3, 0.25], 0.4);
       }
@@ -353,13 +360,15 @@ function makeViewmodel(world, onHurt, blood, tex) {
       const step = Math.min(1, move) * (player.sprinting ? SHAKE.walk.run : player.crouched ? 0.6 : 1) * (1 - (1 - SHAKE.walk.aimed) * a);
       view.shake = twist.x * SHAKE.shot.roll + Math.cos(bob) * SHAKE.walk.roll * step; view.pitch = joltX.to(0, dt) + sinkX.x - Math.cos(2 * bob) * SHAKE.walk.nod * step; view.yaw = joltY.to(0, dt);
       const run = gun.run * gun.run * (3 - 2 * gun.run); root.rotation.y += run * 0.65; root.rotation.x -= run * 0.28; root.position.x -= run * 0.035; root.position.y -= run * 0.045;
-      { const l = gun.low * gun.low * (3 - 2 * gun.low); root.position.y -= l * 0.24; root.rotation.x -= l * 0.55; root.rotation.y += l * 0.2; }      // switching weapons
+      { const D = DRAW[small ? 'pistol' : 'rifle'], e = v => v * v * (3 - 2 * v), l = e(gun.low) ** 1.4, q = e(gun.low ** DRAW.late); root.position.x += D.low[0] * q; root.position.y += D.low[1] * l; root.position.z += D.low[2] * q; root.rotation.x += D.turn[0] * q; root.rotation.y += D.turn[1] * q; lowRoll = D.turn[2] * q; if (!gun.low && lowWas) { landY.v -= DRAW.settle; landX.v += DRAW.settle * 1.4; } lowWas = gun.low; }      // switching weapons, see DRAW
       // the weight of the steps: see WEIGHT. In the hip position everything counts, while aiming nothing
       { const W = WEIGHT, A = W.arms, c = Math.cos(bob), up = Math.abs(Math.sin(bob)), r = run * Math.min(1, move) * hip, q = player.duck * hip * Math.min(1, move) * MOTION.gunBob, pump = Math.sin(bob), y = landY.to(0, dt), x = landX.to(0, dt), z = landZ.to(0, dt), t = trail.to(Math.max(-W.most, Math.min(W.most, -climb * W.climb)), dt); sinkY.to(0, dt); sinkX.to(0, dt);
         root.position.x += c * (A.side * r + q * (W.low[0] - 1)); root.position.y += (up - 0.6) * A.up * r + up * q * 0.8 * (W.low[1] - 1) + (y + t) * hip; root.position.z += pump * A.push * r;
         root.rotation.x += (x - t * 1.4 + pz * W.start) * hip; root.rotation.y += c * A.swing * r; stepRoll = (z + pump * A.roll * r) * hip; }
       // reload: tip the gun, swap the magazine, hit the bolt release
       const t = gun.reloading ? 1 - gun.reloading / GUN.reload : 0, ease = (x0, x1) => { const v = Math.max(0, Math.min(1, (t - x0) / (x1 - x0))); return v * v * (3 - 2 * v); };
+      if (t && !wasT) { kept = gun.ammo > 0; if (!small) moves = kept ? RELOAD_KEPT : RELOAD; } wasT = t;
+      { const T = TRIGGER, away = gun.run > 0.3 || gun.reloading || gun.checking || gun.next || gun.low > 0.25 || life.over ? 1 : 0; off += (away - off) * (1 - Math.exp(-(away ? 11 : 20) * dt)); pullT -= dt; const on = pullT > 0 ? T.pull : T.ready, to = T.off[small ? 'pistol' : 'rifle'], N = [0, 0, 0]; (small ? pistol : rifle).finger({ fingers: [on.map((v, i) => v + (to[i] - v) * off), N, N, N], thumb: N, raise: T.raise[small ? 'pistol' : 'rifle'] * off }); }
       if (gun.checking) looked = checked(); else if (!gun.next) looked = 0;      // switching weapons halfway: the hands stay where they were
       if (!small || !looked) lend(false);
       (small ? pistol : rifle).rounds.show((t > 0.45 ? Math.min(GUN.mag, gun.ammo + gun.spare) : gun.ammo) / GUN.mag);
@@ -368,14 +377,14 @@ function makeViewmodel(world, onHurt, blood, tex) {
         // every direction follows with its own soft spring, so they don't start and stop together
         const down = dipY.to(dip + brace * DIP.brace / DIP.down, dt), nose = dipX.to(tilt - dip * 0.12, dt), rolled = dipZ.to(tilt * 0.75 + dip * 0.25, dt), turned = dipTurn.to(tilt * 0.4 + dip * 0.6, dt), w = Math.min(1, Math.abs(turned)) * DIP.wobble, c = clock;
         root.position.y -= down * DIP.down; root.position.x -= turned * DIP.side; root.position.z += turned * DIP.back;
-        root.rotation.x += nose * DIP.nose + (Math.sin(c * 6.7) + Math.sin(c * 11.9 + 1) * 0.5) * w; root.rotation.y += turned * DIP.turn + Math.sin(c * 5.1 + 4) * w; root.rotation.z = roll - rolled * DIP.roll + (Math.sin(c * 5.7 + 2) + Math.sin(c * 10.3) * 0.5) * w * 1.4;
+        root.rotation.x += nose * DIP.nose + (Math.sin(c * 6.7) + Math.sin(c * 11.9 + 1) * 0.5) * w; root.rotation.y += turned * DIP.turn + Math.sin(c * 5.1 + 4) * w; root.rotation.z = roll + lowRoll - rolled * DIP.roll + (Math.sin(c * 5.7 + 2) + Math.sin(c * 10.3) * 0.5) * w * 1.4;
         pistol.mag.rotation.set(0, 0, 0); if (looked) lookPistol(looked); else pistol.mag.position.set(0, t < 0.5 ? -(ease(0.05, 0.3) ** 2) * 0.35 : 0, t < 0.5 ? ease(0.05, 0.3) ** 2 * -0.13 : 0); slideT += dt;
         pistol.slide.position.z = !gun.ammo && t < 0.84 ? Math.min(1, slideT / 0.02) * 0.034 : slideT < 0.02 ? slideT / 0.02 * 0.038 : Math.max(0, 1 - (slideT - 0.02) / 0.05) * 0.038;
       }
       const lift = small ? 0 : ease(0, 0.15) - ease(0.85, 1), tip = lifted = small ? 0 : lifted + Math.max(-dt * 7, Math.min(dt * 7, lift - lifted)); if (t && !small) broken = t; else if (small || !gun.next) broken = 0;      // switching weapons halfway: the rifle sinks, the hand stays where it was
-      root.rotation.x += tip * LIFT.nose; if (!small) root.rotation.z = roll - tip * LIFT.roll + f * FLIP.cant; root.position.x += tip * LIFT.x; root.position.y += tip * LIFT.y; root.position.z += tip * LIFT.z; const seen = small ? 0 : part(looked, 0, 0.3, 0.72, 0.95);
-      if (!small) { if (looked) { const L = LOOK_AT; lookLeft(looked); root.position.x += L.gun[0] * seen; root.position.y += L.gun[1] * seen; root.position.z += L.gun[2] * seen; root.rotation.x += L.tip[0] * seen; root.rotation.y += L.tip[1] * seen; root.rotation.z += L.tip[2] * seen; } else moveLeft(t || broken); }
-      { const now = t; for (const b of small ? DIP.bumps : BUMPS) if (now && bumpT < b.at && now >= b.at) { bumpY.v += b.up * 0.6; bumpX.v += b.tip; bumpZ.v += b.roll; joltX.v += b.view; } bumpT = now;
+      root.rotation.x += tip * LIFT.nose; if (!small) root.rotation.z = roll + lowRoll - tip * LIFT.roll + f * FLIP.cant; root.position.x += tip * LIFT.x; root.position.y += tip * LIFT.y; root.position.z += tip * LIFT.z; const seen = small ? 0 : part(looked, 0, 0.3, 0.72, 0.95);
+      if (!small) { if (looked) { const L = LOOK_AT; lookLeft(looked); root.position.x += L.gun[0] * seen; root.position.y += L.gun[1] * seen; root.position.z += L.gun[2] * seen; root.rotation.x += L.tip[0] * seen; root.rotation.y += L.tip[1] * seen; root.rotation.z += L.tip[2] * seen; } else moveLeft(t || broken || DRAW.hand * gun.low * (2 - gun.low)); }
+      { const now = t; for (const b of small ? DIP.bumps : BUMPS) if (now && !(kept && b.last) && bumpT < b.at && now >= b.at) { bumpY.v += b.up * 0.6; bumpX.v += b.tip; bumpZ.v += b.roll; joltX.v += b.view; } bumpT = now;
         const w = tip * HANDLING * (1 - Math.max(0, now - 0.8) * 5), c = clock; root.position.y += bumpY.to(0, dt) + Math.sin(c * 9.1) * w * 0.12; root.rotation.x += bumpX.to(0, dt) + (Math.sin(c * 7.3) + Math.sin(c * 12.7 + 1) * 0.6) * w; root.rotation.z += bumpZ.to(0, dt) + (Math.sin(c * 6.1 + 2) + Math.sin(c * 11.3) * 0.6) * w * 1.4; root.rotation.y += Math.sin(c * 5.3 + 4) * w * 0.8; }
       { const barrel = new THREE.Vector3(0, 0, -1).applyEuler(root.rotation), bx = Math.atan2(-barrel.x, -barrel.z), by = Math.asin(barrel.y), loose = Math.max(run, gun.low, small ? Math.max(0, Math.min(1, dipX.x * 1.5)) : Math.max(tip, seen)), mix = (a, b) => a + (b - a) * loose; laserX = mix((bx - 0.05 * hip) * LASER.sway, bx); laserY = mix(by * LASER.sway, by); }      // ready: steady near your aim. Running, reloading or switching: exactly along the barrel
       if (life.over === 'lost') {     // the gun slips away, you hit the ground, then the gun clatters

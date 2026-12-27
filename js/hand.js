@@ -119,20 +119,21 @@ function handWeights({ fingers, thumb, wrist }, H) {
     return [[0, best.c.first, best.c.first + 1, best.c.first + 2], w.map(v => v / sum)];
   };
 }
-// Turns the skin into a hand that can move. pose({ fingers: four times [knuckle, middle, tip], thumb: [base, knuckle, tip] }) bends the joints, in degrees: 0 = the grip it was made in, plus = more closed, minus = more open.
+// Turns the skin into a hand that can move. pose({ fingers: four times [knuckle, middle, tip], thumb: [base, knuckle, tip] }) bends the joints, in degrees: 0 = the grip it was made in, plus = more closed, minus = more open. raise: the whole first finger upwards.
 // skin: from handSkin. material(name) gives the glove's textures.
 function handRig(skin, material, offset, joints = handBones()) {
   const { fingers, thumb } = joints, V = THREE.Vector3, I = () => new THREE.Matrix4(), bones = Array.from({ length: 16 }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; }), meshes = [[skin.cloth, 'glove'], [skin.pads, 'gloveDark']].map(([g, name]) => { const m = new THREE.SkinnedMesh(g, material(name)); m.frustumCulled = false; return m; });
   const chains = [...fingers.map(f => f.j), thumb].map(l => { const j = l.map(p => p.clone().add(new V(...offset))); return { j, axis: j[1].clone().sub(j[0]).cross(j[2].clone().sub(j[1])).normalize() }; });
   const skeleton = new THREE.Skeleton(bones, bones.map(I)); for (const m of meshes) m.bind(skeleton, I()); const turn = I(), there = I(), back = I();
-  function pose(p) { chains.forEach(({ j, axis }, c) => { const m = I(); (c < 4 ? p.fingers[c] : p.thumb).forEach((deg, k) => { turn.makeRotationAxis(axis, deg * Math.PI / 180); m.multiply(there.makeTranslation(j[k].x, j[k].y, j[k].z)).multiply(turn).multiply(back.makeTranslation(-j[k].x, -j[k].y, -j[k].z)); const b = bones[1 + c * 3 + k]; b.matrix.copy(m); b.matrixWorldNeedsUpdate = true; }); }); }
+  function pose(p) { chains.forEach(({ j, axis }, c) => { const m = I(); if (!c && p.raise) m.makeTranslation(j[0].x, j[0].y, j[0].z).multiply(turn.makeRotationX(p.raise * Math.PI / 180)).multiply(back.makeTranslation(-j[0].x, -j[0].y, -j[0].z)); (c < 4 ? p.fingers[c] : p.thumb).forEach((deg, k) => { turn.makeRotationAxis(axis, deg * Math.PI / 180); m.multiply(there.makeTranslation(j[k].x, j[k].y, j[k].z)).multiply(turn).multiply(back.makeTranslation(-j[k].x, -j[k].y, -j[k].z)); const b = bones[1 + c * 3 + k]; b.matrix.copy(m); b.matrixWorldNeedsUpdate = true; }); }); }
   return { meshes, bones, pose };
 }
 
 // Right hand on the rifle's pistol grip, first finger on the trigger, in the rifle's own metres. Found by the same search as the left hand: every joint within its real limits, wrist bent 23 degrees.
 // grip: [middle z, y, half depth] of the pistol grip from top to bottom (see makeGrip in receiver.js).
 const RIFLE_RIGHT = {
-  cell: 0.0042, from: [-0.0624, -0.2182, -0.005], size: [0.1333, 0.1341, 0.2084], out: [0.004, 0, 0], thick: HAND.thick, thumb: HAND.thumb, elbow: [0.0847, -0.1887, 0.2607], sleeve: 0.01, skin: null,
+  cell: 0.0042, from: [-0.0624, -0.2182, -0.005], size: [0.1333, 0.1341, 0.2084], out: [0.004, 0, 0], thick: HAND.thick, thumb: HAND.thumb, elbow: [0.0847, -0.1887, 0.2607], sleeve: 0.01, skin: null, moves: true,      // the first finger moves, see TRIGGER in js/viewmodel.js
+ 
   grip: [[0.0713, -0.1154, 0.0162], [0.0791, -0.1292, 0.0172], [0.0869, -0.1431, 0.0176], [0.0947, -0.1576, 0.0182], [0.1018, -0.1733, 0.0188], [0.1075, -0.1874, 0.0194]],
   bones() {
     const V = l => new THREE.Vector3(...l), F = [

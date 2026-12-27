@@ -90,7 +90,7 @@ function makeHud() {
       const spot = (x0, color, strength, y0 = sy) => { const px = (x, y, a) => { g.fillStyle = `rgba(${color},${(a * strength).toFixed(2)})`; g.fillRect(x0 + x, y0 + y, 1, 1); }; px(0, 0, 1); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) px(x, y, 0.95); for (const x of [-1, 1]) for (const y of [-1, 1]) px(x, y, 0.3); };
       if (v.dot > 0) spot(sx, '255,255,255', v.dot); mark.shown = v.tv && v.sight !== null;
       if (v.sight !== null) {
-        const color = v.night || v.green ? '0,255,30' : '255,42,24', x = sx + Math.round(v.sight * h), paint = (x, y) => { spot(x, color, 1, y); if (v.ring) holo(x, y, v.ring * h, `rgba(${color},0.5)`); };
+        const color = v.night || v.green ? '0,255,30' : '255,42,24', x = sx + Math.round(v.sight * h), paint = (x, y) => { spot(x, color, 1, y); if (v.ring) holo(x, y, v.ring * h, `rgba(${color},0.25)`); };
         if (v.tv) { mark.x = x; mark.y = sy; drawMark(`${color} ${v.ring * h}`, color, v.ring, c => paint(c, c)); } else paint(x, sy);
       }
       if (v.hurt > 0) { const R = h * 0.145, W = h * 0.038, H = h * 0.013; g.save(); g.translate(cx + 0.5, cy + 0.5); g.rotate(v.from); g.fillStyle = `rgba(232,232,232,${v.hurt.toFixed(2)})`; g.beginPath(); g.moveTo(0, -R); g.lineTo(W, -R + H); g.lineTo(0, -R + H * 0.6); g.lineTo(-W, -R + H); g.fill(); g.restore(); }

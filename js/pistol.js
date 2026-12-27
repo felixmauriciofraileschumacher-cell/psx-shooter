@@ -11,7 +11,7 @@ const gripAt = y => { let i = 0; while (i < GRIP.length - 2 && y < GRIP[i + 1].y
 
 // Right hand on the grip, in the same metres as the pistol. Same bone lengths as the left hand.
 const PISTOL_HAND = {
-  cell: 0.0042, from: [-0.06, -0.15, -0.112], size: [0.12, 0.14, 0.21], out: [0.004, 0, 0], thick: HAND.thick, thumb: { thick: [0.0185, 0.0152, 0.0118, 0.0102] }, elbow: [0.075, -0.13, 0.245], sleeve: -0.02,
+  cell: 0.0042, from: [-0.06, -0.15, -0.112], size: [0.12, 0.14, 0.21], out: [0.004, 0, 0], thick: HAND.thick, thumb: { thick: [0.0185, 0.0152, 0.0118, 0.0102] }, elbow: [0.075, -0.13, 0.245], sleeve: -0.02, moves: true,
   bones() {
     const V = l => new THREE.Vector3(...l), chain = (...l) => l.map(V);
     const j = [chain([0.029, -0.0445, -0.019], [0.0265, -0.05, -0.058], [0.0175, -0.0505, -0.0785], [0.0035, -0.051, -0.0865]), chain([0.03, -0.0645, -0.0135], [0.021, -0.0795, -0.0545], [-0.005, -0.0815, -0.06], [-0.0205, -0.0795, -0.0515]), chain([0.0295, -0.084, -0.0075], [0.021, -0.0985, -0.0455], [-0.0045, -0.101, -0.0515], [-0.02, -0.099, -0.0435]), chain([0.0275, -0.103, -0.0075], [0.0205, -0.1165, -0.0365], [0.0035, -0.1185, -0.0415], [-0.0115, -0.1175, -0.0375])];
@@ -89,9 +89,9 @@ function makePistol(root, material) {
   // --- hand and sleeve ---
   const hand = group();
   const skin = handSkin([0, 0, 0], () => 1, PISTOL_HAND);
-  hand.add(new THREE.Mesh(skin.cloth, material('glove')), new THREE.Mesh(skin.pads, material('gloveDark')));
+  const rig = handRig(skin, material, [0, 0, 0], PISTOL_HAND.bones()); hand.add(...rig.meshes, ...rig.bones);
   { const W = PISTOL_HAND.bones().wrist.toArray(), E = W.map((v, i) => v + PISTOL_HAND.elbow[i]), at = k => W.map((v, i) => v + (E[i] - v) * k), wide = [0.25, 0.9, 0.35];
     limb('gloveDark', [[...at(-0.05), 0.034, 0.0255, 0.85], [...at(-0.04), 0.0352, 0.0268, 1.1], [...at(0.03), 0.0346, 0.026, 1.05]], 12, wide, { cap0: true }); jacketSleeve(limb, at, wide, PISTOL_HAND.sleeve + 0.03); }
   finish(hand);
-  return { slide, frame, mag, rounds, hand, triangles: b.triangles + skin.triangles };
+  return { slide, frame, mag, rounds, hand, finger: rig.pose, triangles: b.triangles + skin.triangles };
 }
