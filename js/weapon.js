@@ -41,7 +41,7 @@ function viewWay([a, b, c]) {
 const CHECK = { hold: 0.25, time: 1.8, from: 0.4, to: 0.62, back: 0.86 };
 const HOLSTER = 0.2;      // seconds to lower the current weapon
 let GUN = WEAPONS.rifle;      // the weapon in your hands
-const gun = { which: 'rifle', next: null, low: 0, packs: {}, aim: 0, cool: 0, reloading: 0, checking: 0, after: false, climb: 0, settle: 0, shots: 0, auto: false, run: 0, laser: false, torch: false, small: { laser: false, torch: false }, cant: 0, natural: false, point: null, events: [] };      // natural: the Dev setting Natural laser: from the hip and canted the laser and the shots follow the barrel; point: where the dot is then, x and y in radians from the middle of the view; laser: switched on; torch: infrared flashlight switched on; small: the same two for the pistol, which has its own module; checking: seconds left of looking at the magazine; after: reload when that is done; cant: 0 = normal aiming, 1 = canted
+const gun = { which: 'rifle', next: null, low: 0, packs: {}, aim: 0, cool: 0, reloading: 0, checking: 0, after: false, climb: 0, settle: 0, shots: 0, auto: false, run: 0, laser: false, torch: false, small: { laser: false, torch: false }, cant: 0, point: null, events: [] };      // point: where the laser dot is (it follows the barrel, and from the hip and canted the shots go there), x and y in radians from the middle of the view; laser: switched on; torch: infrared flashlight switched on; small: the same two for the pistol, which has its own module; checking: seconds left of looking at the magazine; after: reload when that is done; cant: 0 = normal aiming, 1 = canted
 const aimed = k => GUN.cant ? GUN[k] + (GUN.cant[k] - GUN[k]) * gun.cant : GUN[k];      // an aiming value for the current way of aiming
 function resetGuns() {      // both weapons full, rifle in hand
   GUN = WEAPONS.rifle; for (const k in WEAPONS) gun.packs[k] = { ammo: WEAPONS[k].mag, spare: WEAPONS[k].spare };
@@ -109,7 +109,7 @@ function fireOnce() {
   const p = player, spread = (GUN.hipSpread + (aimed('aimSpread') - GUN.hipSpread) * gun.aim) * (p.crouched ? 0.7 : 1)
     + (GUN.moveSpread + (aimed('aimMoveSpread') - GUN.moveSpread) * gun.aim) * Math.min(1, Math.hypot(p.vx, p.vz) / TUNE.walk);
   const r = spread * Math.sqrt(Math.random()), a = Math.random() * 6.283;
-  const eye = [head.x, head.y, head.z], [tx, ty] = gun.natural && gun.point ? gun.point.map(q => q * (1 - gun.aim * (1 - gun.cant))) : [0, 0], way = aimWay(tx + r * Math.cos(a), ty + r * Math.sin(a)), { hit: first, last: hit, dir, passed } = shootPath(eye, way, (o, d, skip) => shootRay(o, d, false, skip)), keep = passed ? GUN.through || THROUGH[gun.which] : 1;
+  const eye = [head.x, head.y, head.z], [tx, ty] = gun.point ? gun.point.map(q => q * (1 - gun.aim * (1 - gun.cant))) : [0, 0], way = aimWay(tx + r * Math.cos(a), ty + r * Math.sin(a)), { hit: first, last: hit, dir, passed } = shootPath(eye, way, (o, d, skip) => shootRay(o, d, false, skip)), keep = passed ? GUN.through || THROUGH[gun.which] : 1;
   shootGlass(eye, way, first.t); if (passed) shootGlass(first.p, dir, hit.t);
   if (hit.target) { hit.target.jolt = true; hit.target.hurt = { dir, part: hit.part, p: hit.p }; hit.target.hits += (hit.part === 'head' ? GUN.bodyHits : (hit.part === 'legs' ? LEGS : 1) * powerAt(first.t + (passed ? hit.t : 0))) * keep; if (hit.target.hits >= GUN.bodyHits) { hit.target.down = true; life.events.push({ type: 'die', from: hit.target, head: hit.part === 'head' }); } foeHit(hit.target); }
   gun.ammo--; gun.shots++;

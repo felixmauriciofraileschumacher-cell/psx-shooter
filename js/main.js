@@ -73,8 +73,6 @@ else {
   // the tip about night vision: shown for the first seconds of a mission at night, then it fades out. Pressing N hides it at once
   const NIGHT_HINT = { show: 6, fade: 0.8 }; let atNight = false, usedNight = false;
   const setTime = v => { atNight = v === 'night'; art.setTime(v); hawk.setTime(v); goggles.setHaze(scene.fog.color); };
-  const natural = $('natural'); try { natural.checked = localStorage.getItem('naturalLaser') === '1'; } catch { /* storage off */ } gun.natural = natural.checked;
-  natural.onchange = () => { gun.natural = natural.checked; try { localStorage.setItem('naturalLaser', natural.checked ? '1' : '0'); } catch { /* storage off */ } };      // from the hip and canted the laser follows the barrel, and the shots follow the laser
   choice('time', 'time', 'day', TIMES, setTime);
   // the same choice below the Play button, on the start screen only. Both switches always show the same
   for (const b of document.querySelectorAll('input[name=start-time]')) { const dev = document.querySelector(`input[name=time][value=${b.value}]`); b.checked = dev.checked; b.onchange = () => dev.click(); dev.addEventListener('change', () => { b.checked = dev.checked; }); }
@@ -83,7 +81,7 @@ else {
   let sightGreen = false; choice('sightColor', 'sightColor', 'red', { red: 1, green: 1 }, v => { sightGreen = v === 'green'; });      // colour of the dot and ring of all sights; with night vision they are always green
   choice('sight', 'sight', GEAR.sight, SIGHTS, v => arms.setSight(v)); choice('barrel', 'barrel', 'KS-3', BARRELS, v => { arms.setRifle(v); setBarrel(v); $('sights').disabled = arms.scoped; });      // the SR-25 has its own scope
   // --- reset: forget every saved setting and load the game again, as on a first visit. Add new settings to this list too ---
-  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'wobble', 'textureWarp', 'naturalLaser', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
+  $('reset').onclick = () => { try { for (const k of ['resolution', 'fov', 'sensitivity2', 'sensitivity3', 'adsSensitivity', 'adsSensitivity2', 'crosshair', 'mute', 'barrel', 'sight', 'xpsSight', 'sightColor', 'aiming', 'time', 'sightDistance', 'ambience', 'enemyCount', 'ammoCount', 'frameRate', 'wobble', 'textureWarp', 'enemiesOff', 'keybinds', 'touchLayout']) localStorage.removeItem(k); } catch { /* storage off */ } location.reload(); };
   // --- menu sounds ---
   let clickAt = 0, tickAt = 0;
   $('menu').addEventListener('click', e => { if (!e.target.closest('button, summary, input:not([type=range])')) return; const now = performance.now(); if (now - clickAt > 60) { clickAt = now; arms.menuSound('click'); } });

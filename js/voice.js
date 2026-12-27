@@ -1,6 +1,6 @@
 // Death cries: real recordings (see sounds/CREDITS.md), packed into recordings.js.
 // The pitch changes a little each time, and the same clip never plays twice in a row.
-const VOICE = { enemy: 0.95, head: 0.8, player: 0.6, vary: 0.07 };      // volumes; pitch change
+const VOICE = { enemy: 0.95, head: 0.8, player: 0.6, call: 0.8, vary: 0.07 };      // volumes; pitch change
 const voiceClips = {}, lastClip = {}; let voicesFrom = null;
 let voicesWait = null;      // the recordings are most of the download, so start-game.html fetches them after the menu is there. Then this is called again
 function loadVoices(ac = voicesWait) {

@@ -2,7 +2,7 @@
 // vol: loudness of each. fade: how fast impacts get quieter per metre. reach: metres after which you hear nothing. wall: share left when a wall is in between.
 // ricochet: chance that a bullet whines off, by surface; flat hits do it more often. near: a miss closer to your head than this many metres is heard, close: this near it also cracks. brass: seconds the case falls when you stand
 const BANGS = {
-  vol: { stone: 0.62, plaster: 0.55, sand: 0.6, tile: 0.5, wood: 0.65, metal: 0.42, soft: 0.6, body: 0.85, ricochet: 0.2, whizz: 0.5, crack: 0.75, brass: 0.12, brassSand: 0.1 },
+  vol: { stone: 0.62, plaster: 0.55, sand: 0.6, tile: 0.5, wood: 0.65, metal: 0.42, soft: 0.6, body: 0.85, ricochet: 0.2, whizz: 0.5, crack: 0.75, brass: 0.12, brassSand: 0.1, magOut: 0.6, magIn: 0.7, bolt: 0.75 },      // the last three: an enemy reloading
   fade: 0.11, reach: 60, wall: 0.45, vary: 0.09, kinds: 4,
   ricochet: { stone: 0.12, metal: 0.22, tile: 0.08 }, near: 1.7, close: 0.7, brass: 0.5,
 };
@@ -56,6 +56,9 @@ function makeHits(ac, out) {
     whizz: () => clip(0.32, [{ rise: 0.03, fade: 0.04, top: 5200, low: 1500, v: 1 }, { tone: R(1500, 2000), to: R(650, 850), glide: 0.05, rise: 0.025, fade: 0.032, shake: 60, v: 0.16 }]),
     crack: () => clip(0.22, [{ fade: 0.0014, top: 16000, low: 1200, v: 2.2 }, { fade: 0.008, top: 7000, low: 900, v: 1 }, { at: 0.006, rise: 0.01, fade: 0.03, top: 4200, low: 1300, v: 0.5 }]),
     brass: () => { const k = R(0.92, 1.1), L = []; let t = 0, gap = R(0.1, 0.15), v = 1; for (let i = 0, n = 3 + Math.floor(Math.random() * 3); i < n; i++) { L.push(...bounce(t, k, v)); t += gap; gap *= R(0.5, 0.72); v *= R(0.45, 0.65); } return clip(t + 0.12, L); },
+    magOut: () => clip(0.24, [{ fade: 0.002, top: 9000, low: 1200, v: 1 }, { fade: 0.01, top: 2600, low: 300, v: 1.3 }, ...ring([[880, 0.016, 0.8], [2150, 0.012, 0.6]], R(0.94, 1.06), 0.4), { at: 0.035, rise: 0.02, fade: 0.03, top: 3000, low: 900, v: 0.35 }]),
+    magIn: () => clip(0.26, [{ rise: 0.03, fade: 0.012, top: 2600, low: 700, v: 0.35 }, { at: 0.07, fade: 0.003, top: 8000, low: 900, v: 1.2 }, { at: 0.07, fade: 0.014, top: 1500, low: 160, v: 2.4 }, ...ring([[620, 0.02, 0.8], [1540, 0.014, 0.6]], R(0.94, 1.06), 0.4).map(l => ({ ...l, at: 0.07 }))]),
+    bolt: () => clip(0.36, [0, R(0.13, 0.16)].flatMap((at, i) => [{ at, fade: 0.003, top: 11000, low: 1500, v: i ? 1.4 : 0.9 }, { at, fade: 0.013, top: 3000, low: 350, v: i ? 1.8 : 1 }, ...ring([[1250, 0.03, 0.7], [2700, 0.022, 0.6], [4300, 0.014, 0.35]], R(0.95, 1.05), i ? 0.4 : 0.25).map(l => ({ ...l, at }))]).concat([{ at: 0.02, rise: 0.05, fade: 0.03, top: 4200, low: 1500, v: 0.3 }])),
     brassSand: () => clip(0.2, [{ fade: 0.006, top: 2600, low: 300, v: 1 }, { at: R(0.07, 0.11), fade: 0.005, top: 2200, low: 300, v: 0.4 }]),
   };
   // prepare them one by one between two frames, so nothing stutters
@@ -77,6 +80,8 @@ function makeHits(ac, out) {
       return kind;
     },
     body(p) { at('body', p); },
+    // an enemy changes the magazine. It stops if you shoot them halfway
+    reload(t) { for (const [name, share] of [['magOut', 0.12], ['magIn', 0.62], ['bolt', 0.88]]) setTimeout(() => { if (t.reloading && !life.over && ac.state === 'running') { const p = [t.x, t.y + 1.3, t.z]; at(name, p, clearLine([head.x, head.y, head.z], p)); } }, share * FOE.reload * 1000); },
     // an enemy's bullet flies past: from, dir and t (metres) describe its path
     pass(from, dir, t) {
       const to = [head.x - from[0], head.y - from[1], head.z - from[2]], along = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2]; if (along < 1 || along > t) return null;

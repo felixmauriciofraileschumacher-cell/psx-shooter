@@ -29,7 +29,7 @@ const BREATH = { rate: [1.45, 3.5], deep: 2.2, uneven: 0.35, tire: 9, rest: 12 }
 // Camera shake. shot: a sharp jolt for every bullet (roll: tilt, jolt: up, down and sideways). walk: a slow sway with every step, in radians. aimed: how much of the jolt or sway is left while aiming (the tilt stays, it doesn't move your aim).
 const SHAKE = { shot: { roll: 0.58, jolt: 1.25, aimed: 0.6 }, walk: { roll: 0.0065, nod: 0.0065, aimed: 0.2, run: 1.6 } };
 // The green laser, from the right lens of the module (H key). beam: strength at the lens and at the dot, fading in between. dot: radius of the glow in retro pixels, close by and far away. dotLight: brightness of the whole dot, 1 = full. sway: how much the dot follows the movement of the gun.
-const LASER = { colour: [0.16, 1, 0.3], beam: [0.6, 0.0], dot: [5, 2], dotLight: 0.6, sway: 0.35, kick: 0.35, canted: 0.3, slide: 1.4 };      // canted, slide: only with Natural laser while aiming canted: share of the muzzle's turning that is left, and how much more the whole gun moves sideways, up and down instead
+const LASER = { colour: [0.16, 1, 0.3], beam: [0.6, 0.0], dot: [5, 2], dotLight: 0.6, sway: 0.35, kick: 0.35, canted: 0.3, slide: 1.4 };      // canted, slide: while aiming canted with the laser: share of the muzzle's turning that is left, and how much more the whole gun moves sideways, up and down instead
 // Suppressor smoke. amount: how thick, aimed: share of that while aiming, so it doesn't hide the target.
 const SMOKE = { amount: 0.3, aimed: 0.4, puffs: 3, life: 0.9, wisp: 2.2 };
 // Switching fire mode: the front hand stays put and the back of the rifle bobs up a little as the thumb moves the selector.
@@ -221,7 +221,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
   function aimLaser(eye) {      // eye: the camera that shows the level
     const small = gun.which === 'pistol', on = moduleOn('laser'); laser.beam.visible = laser.dot.visible = on; gun.point = null; if (!on) return;
-    const { dir, flat, way } = gunWay(eye), hit = shootRay(eye.position.toArray(), way.toArray()); if (gun.natural) gun.point = viewWay(hit.p.map((q, i) => q - [head.x, head.y, head.z][i]));      // the shots go to the dot, see fireOnce
+    const { dir, flat, way } = gunWay(eye), hit = shootRay(eye.position.toArray(), way.toArray()); gun.point = viewWay(hit.p.map((q, i) => q - [head.x, head.y, head.z][i]));      // the shots go to the dot, see fireOnce
     const end = [dir.x / flat * 4.5, dir.y / flat * 4.5, -4.5];
     root.updateWorldMatrix(true, true); const from = rigs[gun.which].localToWorld(new THREE.Vector3(...(small ? pistolLens : RIFLE.lens))), P = laser.beam.geometry.attributes.position; P.setXYZ(0, from.x, from.y, from.z); P.setXYZ(1, ...end); P.needsUpdate = true;
     const Q = laser.dot.geometry.attributes.position; Q.setXYZ(0, ...end); Q.needsUpdate = true; const gone = Math.min(1, gun.run * 1.15), show = 1 - gone * gone * (3 - 2 * gone); laser.dot.material.uniforms.show.value = show * LASER.dotLight; laser.dot.visible = show > 0 && hit.kind !== 'miss';      // the dot fades out as the gun swings into a sprint, and back in after
@@ -314,6 +314,11 @@ function makeViewmodel(world, onHurt, blood, tex) {
     if (!ac) return; const dx = from.x - head.x, dz = from.z - head.z, dist = Math.hypot(dx, dz), open = clearLine([head.x, head.y, head.z], eyeOf(from));
     enemyCry(ac, out, { head: inHead, vol: 0.95 * (open ? 1 : 0.6) / (1 + dist * 0.12), muffled: !open, pan: dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0 });
   }
+  // spotting you, searching, giving up: recordings from sounds/enemy-spot, enemy-search and enemy-lost. Silent as long as a folder is missing
+  function enemyCalls(from, what) {
+    if (!ac) return; const dx = from.x - head.x, dz = from.z - head.z, dist = Math.hypot(dx, dz, (from.y + 1.6 - head.y) * 1.5), open = clearLine([head.x, head.y, head.z], eyeOf(from));
+    return playVoice(ac, out, 'enemy-' + what, { vol: VOICE.call * (open ? 1 : 0.55) / (1 + dist * 0.1), muffled: !open, pan: dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0 });
+  }
   // glass: a hard snap, and when it shatters a bright crash followed by pieces tinkling on the floor
   function tink(freq, vol, len, delay, pan) {
     const t = ac.currentTime + delay, g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0004, t + len);
@@ -335,6 +340,8 @@ function makeViewmodel(world, onHurt, blood, tex) {
     for (const [late, k] of [[2.1, 1], [2.32, 0.8], [2.75, 0.9]]) { noise(0.14, 260, 2 * v * k, late, pan); noise(0.05, 1300, 0.7 * v * k, late, pan); }
   }
   function enemyNoise({ type, from, speed }) {
+    if (type === 'foeReload') { if (bangs) bangs.reload(from); return; }
+    if (type === 'call') return enemyCalls(from, arguments[0].what);
     const dx = from.x - head.x, dz = from.z - head.z, dist = Math.hypot(dx, dz, (from.y + 1.6 - head.y) * 1.5); if (dist > 14) return;
     const pan = dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0, open = clearLine([head.x, head.y, head.z], eyeOf(from)), v = (open ? 1 : 0.55) / (1 + dist * 0.25);
     if (type === 'door') { noise(0.05, open ? 900 : 400, 0.8 * v, 0, pan); noise(0.25, 420, 0.4 * v, 0.06, pan); }
@@ -390,7 +397,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
       const move = Math.max(0, stride.to(Math.min(1.8, speed / TUNE.walk), dt)), amt = (0.15 + 0.85 * hip) * move, damp = 0.12 + 0.88 * hip;
       hold = HOLD[gun.which]; const small = gun.which === 'pistol', scoped = !small && !!rifle.scope; rigs.rifle.visible = !small; rigs.pistol.visible = small; flash.position.set(0, hold.bore, hold.tip - (small ? 0.03 : 0.013)); flash.scale.set(small ? 2.2 : 1, small ? 2.2 : 1, small ? 3.4 : 1); flash.material.opacity = small ? 0.9 : 0.45;
       root.position.set(hold.hip[0] * hip + Math.cos(bob) * MOTION.gunBob * amt, hold.hip[1] * hip + Math.abs(Math.sin(bob)) * MOTION.gunBob * 0.8 * amt, hold.aim + (hold.hip[2] - hold.aim) * hip + kick * (RECOIL.back[0] * (scoped ? SCOPED.kick : 1) + RECOIL.back[1] * hip)); root.position.y += kick * (RECOIL.rise[0] + RECOIL.rise[1] * hip) * hold.kick; const cant = a * gun.cant * gun.cant * (3 - 2 * gun.cant); if (scoped) { root.position.y -= SCOPE.dot * cant; root.position.z -= (SCOPE.eye + (SCOPE.dotEye - SCOPE.eye) * Math.min(1, cant) + hold.aim) * a; }      // through the scope, or a little lower to look over it through the small red dot
-      const held = gun.natural && moduleOn('laser') ? cant : 0;      // Natural laser, canted: see LASER.canted
+      const held = moduleOn('laser') ? cant : 0;      // aiming canted with the laser: see LASER.canted
       const C = small ? PISTOL_CANT : CANT; if (!scoped) { root.position.x += C.x * cant; root.position.y += C.y * cant - (small ? 0 : SIGHTS[GEAR.sight].lift * (a - cant)); root.position.z += C.z * cant + (small ? 0 : SIGHTS[GEAR.sight].ahead * (a - cant)) + hold.aim * (EYE.distance / -HOLD.rifle.aim - 1) * (small ? a : a - cant); }
       over += ((small && gun.small.laser ? 1 : 0) - over) * (1 - Math.exp(-14 * dt)); root.position.y -= OVER * over * a;
       const tipUp = small ? RECOIL.pistolTip : RECOIL.tip; root.rotation.set(kick * (tipUp[0] + tipUp[1] * hip + (scoped || small ? 0 : RECOIL.cant * cant)) + swayY * damp, 0.05 * hip + swayX * damp, 0);
@@ -453,12 +460,12 @@ function makeViewmodel(world, onHurt, blood, tex) {
       if (!small) { if (looked) { const L = LOOK_AT; lookLeft(looked); root.position.x += L.gun[0] * seen; root.position.y += L.gun[1] * seen; root.position.z += L.gun[2] * seen; root.rotation.x += L.tip[0] * seen; root.rotation.y += L.tip[1] * seen; root.rotation.z += L.tip[2] * seen; } else moveLeft(t || broken || DRAW.hand * gun.low * (2 - gun.low)); }
       { const now = t; for (const b of small ? DIP.bumps : BUMPS) if (now && !(kept && b.last) && bumpT < b.at && now >= b.at) { bumpY.v += b.up * 0.6; bumpX.v += b.tip; bumpZ.v += b.roll; joltX.v += b.view; } bumpT = now;
         const w = tip * HANDLING * (1 - Math.max(0, now - 0.8) * 5), c = clock; root.position.y += bumpY.to(0, dt) + Math.sin(c * 9.1) * w * 0.12; root.rotation.x += bumpX.to(0, dt) + (Math.sin(c * 7.3) + Math.sin(c * 12.7 + 1) * 0.6) * w; root.rotation.z += bumpZ.to(0, dt) + (Math.sin(c * 6.1 + 2) + Math.sin(c * 11.3) * 0.6) * w * 1.4; root.rotation.y += Math.sin(c * 5.3 + 4) * w * 0.8; }
-      // Natural laser, canted: the gun sways around the line of its barrel, so the muzzle keeps pointing at the middle. Only LASER.canted of the turning is left; the recoil stays
+      // canted with the laser: the gun sways around the line of its barrel, so the muzzle keeps pointing at the middle. Only LASER.canted of the turning is left; the recoil stays
       const barrelAt = () => { const b = new THREE.Vector3(0, 0, -1).applyEuler(root.rotation); return [Math.atan2(-b.x, -b.z), Math.asin(b.y)]; }, kickX = jerk.x * firm, kickY = kick * (tipUp[0] + tipUp[1] * hip + (scoped || small ? 0 : RECOIL.cant * cant));
       if (held) { const [x, y] = barrelAt(), k = (1 - LASER.canted) * held; root.rotation.y -= (x - 0.05 * hip - kickX) * k; root.rotation.x -= (y - kickY) * k; }
       { const [fx, fy] = barrelAt(), bx = fx - aimTurn, by = fy - aimNod, loose = Math.max(run, gun.low, small ? Math.max(0, Math.min(1, dipX.x * 1.5)) : Math.max(tip, seen)), mix = (a, b) => a + (b - a) * loose; laserX = mix((bx - 0.05 * hip) * LASER.sway, bx); laserY = mix(by * LASER.sway, by);      // ready: steady near your aim. Running, reloading or switching: exactly along the barrel
-        // Natural laser (Dev setting): always along the barrel, from the hip and canted. Only LASER.kick of the recoil you see counts, or full auto would shoot over everybody's head
-        if (gun.natural) { const less = 1 - LASER.kick, w = Math.min(1, hip + held); laserX += (fx - 0.05 * hip - kickX * less - laserX) * w; laserY += (fy - kickY * less - laserY) * w; } }
+        // the laser is always along the barrel, from the hip and canted. Only LASER.kick of the recoil you see counts, or full auto would shoot over everybody's head
+        { const less = 1 - LASER.kick, w = Math.min(1, hip + held); laserX += (fx - 0.05 * hip - kickX * less - laserX) * w; laserY += (fy - kickY * less - laserY) * w; } }
       if (life.over === 'lost') {     // the gun slips away, you hit the ground, then the gun clatters
         const was = dead; dead += dt; const g = Math.min(1, dead / DEATH.fall) ** 2; root.position.y -= g * 0.5; root.rotation.x -= g * 0.7; root.rotation.z += g * 0.9;
         if (was < DEATH.fall + 0.12 && dead >= DEATH.fall + 0.12) { noise(0.05, 2400, 0.4); noise(0.08, 900, 0.4, 0.03); }

@@ -12,6 +12,7 @@ const FOE = {
   dark: 0.3, lit: 0.6, darkNear: [2, 5],      // how fast you are noticed in full darkness (1 = no difference), the light that counts as fully lit, and the distances in metres between which darkness starts to help
   lookFor: 12,
   stroll: 1.1, hunt: 2.1, rush: 2.9, hunters: 2, holdOff: [0.8, 2.5], search: [3, 6],   // speeds, how many come at once, pauses
+  mag: [14, 22], reload: 2.6,                  // shots until an enemy has to reload, and the seconds it takes: your moment to move
   gain: 4.5, slow: 6,                          // m/s that they gain or lose per second when they start or stop
   hearSprint: 8, hearStep: 6, hearSlow: 3.5, hearCrouch: 1.5, hearDoor: 5, hearAK: 25, wall: 0.65,
 };
@@ -24,7 +25,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function resetFoe(t) {
   [t.x, t.y, t.z] = t.home;
-  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
+  Object.assign(t, { rot: t.base, heading: t.base, hits: 0, down: false, jolt: false, kick: false, hurt: { dir: [0, 0, 1], part: 'body' }, state: 'guard', notice: 0, wary: false, seen: false, spot: null, since: 0, wait: 0, shots: 0, quiet: 0, left: Math.round(between(FOE.mag)), reloading: 0, first: true, pitch: 0, phase: Math.random() * 6, think: Math.random() * 0.05, path: null, goal: null, hold: 0, pause: 2 + Math.random() * 4, away: false, moving: 0, pace: 0, running: false, rise: 0, hip: null, chest: null, look: null, mood: 0, eyeing: false, dip: 0, fore: 0, aside: 0, stuck: 0, repath: 0 });
 }
 // put everyone in place. With no number given, picks a random layout, never the same one twice running.
 function useLayout(n) {
@@ -130,7 +131,10 @@ function runOut(t, dt) {
     || LEVEL.doors.some(k => { if (!k.slide) return false; const b = doorBox(k); return nx > b.x0 - 0.3 && nx < b.x1 + 0.3 && nz > b.z0 - 0.3 && nz < b.z1 + 0.3 && t.y < b.y1 && t.y + 1.7 > b.y0; })) { t.pace = 0; return; }
   t.x = nx; t.z = nz; t.y = y; t.moving = t.pace;
 }
-function startFight(t, react) { t.state = 'fight'; t.path = t.goal = null; t.wary = true; t.since = 0; t.wait = between(react); t.shots = 0; t.spot = chest(); }
+// calling out, so you hear what they know. spot: sees you, search: comes looking, lost: gives up. gap: seconds of silence between two calls, own: the same for one enemy, chance: how often they say it
+const CALL = { gap: 1.6, own: 7, chance: { spot: 0.9, search: 0.7, lost: 0.7 } };
+function callOut(t, what) { if (life.time < (life.quiet || 0) || life.time < (t.quiet || 0) || Math.random() > CALL.chance[what]) return; life.quiet = life.time + CALL.gap; t.quiet = life.time + CALL.own; life.events.push({ type: 'call', what, from: t }); }
+function startFight(t, react) { if (!t.down) callOut(t, 'spot'); t.state = 'fight'; t.path = t.goal = null; t.wary = true; t.since = 0; t.wait = between(react); t.shots = 0; t.spot = chest(); }
 function foeHit(t) { if (foesOff) return; if (!t.down && t.state !== 'fight') startFight(t, FOE.react); t.shots = 0; t.wait = Math.max(t.wait, FOE.flinch); }
 
 function hurtPlayer(t, part = 'body', share = 1) {
@@ -152,7 +156,7 @@ function foeFire(t) {
   const see = (o, dir, skip) => { const hit = shootRay(o, dir, true, skip); let near = Infinity; parts.forEach((b, i) => { const h = rayBox(o, dir, b); if (h && h.t < near) { near = h.t; part = ['legs', 'body', 'head'][i]; } });
     struck = near < hit.t; if (struck) { hit.t = near; hit.kind = 'player'; hit.p = o.map((v, i) => v + dir[i] * near); } return hit; };
   const { hit, last, dir, passed } = shootPath(o, way, see);
-  life.events.push({ type: 'ak', from: t, dir: way, hit }); t.kick = true; shootGlass(o, way, hit.t, t); if (passed) shootGlass(hit.p, dir, last.t, t);
+  life.events.push({ type: 'ak', from: t, dir: way, hit }); t.kick = true; t.left--; shootGlass(o, way, hit.t, t); if (passed) shootGlass(hit.p, dir, last.t, t);
   makeNoise(a[0], a[1] - 1.3, a[2], FOE.hearAK, t);     // everyone in earshot turns towards the player
   if (struck) hurtPlayer(t, part, passed ? THROUGH.ak : 1);
 }
@@ -187,10 +191,10 @@ function updateFoes(dt) {
       const goal = t.away && trip ? [trip[0], home[1], trip[1]] : home;
       if ((t.pause -= dt) <= 0 && (trip || away > 0.3) && walkTo(t, goal, FOE.stroll, dt)) { t.pause = 3 + Math.random() * 4; t.away = !t.away; }
     } else if (t.state === 'look') {
-      if ((t.hold -= dt) <= 0) { if (targets.filter(o => !o.down && o.state === 'hunt').length < FOE.hunters || t.backup) { t.state = 'hunt'; t.hold = 0; t.path = t.goal = null; } else t.hold = 1 + Math.random(); }
+      if ((t.hold -= dt) <= 0) { if (targets.filter(o => !o.down && o.state === 'hunt').length < FOE.hunters || t.backup) { t.state = 'hunt'; t.hold = 0; t.path = t.goal = null; callOut(t, 'search'); } else t.hold = 1 + Math.random(); }
       if (t.state === 'look' && t.since > FOE.lookFor) { t.state = 'guard'; t.pause = 0; }
     } else if (t.state === 'hunt') {
-      if (t.hold > 0) { if ((t.hold -= dt) <= 0) { t.state = 'guard'; t.pause = 0; t.away = false; t.path = t.goal = null; } }   // searched, nobody here
+      if (t.hold > 0) { if ((t.hold -= dt) <= 0) { t.state = 'guard'; t.pause = 0; t.away = false; t.path = t.goal = null; callOut(t, 'lost'); } }   // searched, nobody here
       else if (walkTo(t, [t.spot[0], t.spot[1] - 1.3, t.spot[2]], t.fresh ? FOE.rush : FOE.hunt, dt)) { t.hold = between(FOE.search); t.phase = 0; t.fresh = false; t.search = t.rot; }
     }
     else if (t.state === 'order') followOrders(t, dt);
@@ -204,9 +208,13 @@ function updateFoes(dt) {
     t.eyeing = t.state === 'guard' && t.seen && t.notice > 0.3; t.look = t.eyeing ? Math.atan2(head.x - t.x, head.z - t.z) : aim; t.mood = t.state === 'guard' ? 0 : t.state === 'fight' || near ? 2 : 1; const off = wrap(aim - t.rot), most = (t.state === 'guard' && !t.moving ? 1 : FOE.turn) * dt; t.rot += Math.max(-most, Math.min(most, off));
     t.pitch += (up - t.pitch) * Math.min(1, 10 * dt); if (t.shoved) { t.moving = t.moving || t.shoved; t.shoved = 0; }
 
+    // out of ammunition: reload, also while searching. The rifle comes down meanwhile
+    if (t.reloading) { if ((t.reloading -= dt) <= 0) { t.reloading = 0; t.left = Math.round(between(FOE.mag)); } else if (t.mood === 2) t.mood = 1; }
+    else if (t.left <= 0 && !t.shots) { t.reloading = FOE.reload; t.wait = Math.max(t.wait, FOE.reload + 0.25); life.events.push({ type: 'foeReload', from: t }); }
+
     if (t.state === 'fight') {
       t.wait -= dt;
-      if (t.wait <= 0 && Math.abs(off) < 0.12 && (t.seen || t.shots > 0)) {
+      if (t.wait <= 0 && !t.reloading && Math.abs(off) < 0.12 && (t.seen || t.shots > 0)) {
         if (!t.shots) t.shots = Math.round(between(FOE.burst));
         foeFire(t); t.shots--; t.wait = t.shots ? FOE.gap : between(FOE.rest); if (life.over) return;
       }
@@ -232,5 +240,5 @@ function restartMission(layout, start) {
   for (const d of LEVEL.doors) { d.open = false; d.swing = d.force = d.rattle = d.jam = 0; d.foe = false; }
   useLayout(layout);
   resetGuns(); resetGlass();
-  Object.assign(life, { health: 100, over: null, time: 0, walked: 0 }); resetExit(); life.events.length = gun.events.length = 0;
+  Object.assign(life, { health: 100, over: null, time: 0, quiet: 0, walked: 0 }); resetExit(); life.events.length = gun.events.length = 0;
 }
