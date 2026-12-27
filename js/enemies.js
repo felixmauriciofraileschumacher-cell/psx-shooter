@@ -131,8 +131,8 @@ function runOut(t, dt) {
     || LEVEL.doors.some(k => { if (!k.slide) return false; const b = doorBox(k); return nx > b.x0 - 0.3 && nx < b.x1 + 0.3 && nz > b.z0 - 0.3 && nz < b.z1 + 0.3 && t.y < b.y1 && t.y + 1.7 > b.y0; })) { t.pace = 0; return; }
   t.x = nx; t.z = nz; t.y = y; t.moving = t.pace;
 }
-// calling out, so you hear what they know. spot: sees you, search: comes looking, lost: gives up. gap: seconds of silence between two calls, own: the same for one enemy, chance: how often they say it
-const CALL = { gap: 1.6, own: 7, chance: { spot: 0.9, search: 0.7, lost: 0.7 } };
+// calling out, so you hear what they know. spot: sees you, search: comes looking, lost: gives up, reload: changes the magazine. gap: seconds of silence between two calls, own: the same for one enemy, chance: how often they say it
+const CALL = { gap: 1.6, own: 7, chance: { spot: 0.9, search: 0.7, lost: 0.7, reload: 0.6 } };
 function callOut(t, what) { if (life.time < (life.quiet || 0) || life.time < (t.quiet || 0) || Math.random() > CALL.chance[what]) return; life.quiet = life.time + CALL.gap; t.quiet = life.time + CALL.own; life.events.push({ type: 'call', what, from: t }); }
 function startFight(t, react) { if (!t.down) callOut(t, 'spot'); t.state = 'fight'; t.path = t.goal = null; t.wary = true; t.since = 0; t.wait = between(react); t.shots = 0; t.spot = chest(); }
 function foeHit(t) { if (foesOff) return; if (!t.down && t.state !== 'fight') startFight(t, FOE.react); t.shots = 0; t.wait = Math.max(t.wait, FOE.flinch); }
@@ -210,7 +210,7 @@ function updateFoes(dt) {
 
     // out of ammunition: reload, also while searching. The rifle comes down meanwhile
     if (t.reloading) { if ((t.reloading -= dt) <= 0) { t.reloading = 0; t.left = Math.round(between(FOE.mag)); } else if (t.mood === 2) t.mood = 1; }
-    else if (t.left <= 0 && !t.shots) { t.reloading = FOE.reload; t.wait = Math.max(t.wait, FOE.reload + 0.25); life.events.push({ type: 'foeReload', from: t }); }
+    else if (t.left <= 0 && !t.shots) { t.reloading = FOE.reload; t.wait = Math.max(t.wait, FOE.reload + 0.25); life.events.push({ type: 'foeReload', from: t }); callOut(t, 'reload'); }
 
     if (t.state === 'fight') {
       t.wait -= dt;

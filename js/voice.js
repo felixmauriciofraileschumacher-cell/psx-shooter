@@ -8,13 +8,15 @@ function loadVoices(ac = voicesWait) {
   if (!ac || voicesFrom === ac) return; voicesFrom = ac;
   for (const pack in RECORDINGS) { voiceClips[pack] = []; for (const name in RECORDINGS[pack]) { const s = atob(RECORDINGS[pack][name]), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); ac.decodeAudioData(b.buffer, clip => voiceClips[pack].push({ name, clip }), () => console.warn('Could not read the recording ' + name)); } }
 }
-function playVoice(ac, out, pack, { vol, pan = 0, muffled = false, delay = 0 }) {
-  const all = voiceClips[pack] || [], list = all.length > 1 ? all.filter(c => c.name !== lastClip[pack]) : all; if (!list.length) return;
+// start: only clips whose name begins with this, who: remembers what they are saying, so it can be cut off
+function playVoice(ac, out, pack, { vol, pan = 0, muffled = false, delay = 0, start = '', who = null }) {
+  const all = (voiceClips[pack] || []).filter(c => c.name.startsWith(start)), list = all.length > 1 ? all.filter(c => c.name !== lastClip[pack]) : all; if (!list.length) return;
   const c = list[Math.floor(Math.random() * list.length)], s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); lastClip[pack] = c.name;
   s.buffer = c.clip; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * VOICE.vary; f.type = 'lowpass'; f.frequency.value = muffled ? 750 : 9000; g.gain.value = vol; s.connect(f).connect(g);
   if (pan && ac.createStereoPanner) { const q = ac.createStereoPanner(); q.pan.value = pan; g.connect(q).connect(out); } else g.connect(out);
-  s.start(ac.currentTime + delay); return c.name;
+  s.start(ac.currentTime + delay); if (who) who.saying = { s, g }; return c.name;
 }
+function hushVoice(ac, who) { const q = who.saying; if (!q) return; who.saying = null; q.g.gain.setTargetAtTime(0, ac.currentTime, 0.015); q.s.stop(ac.currentTime + 0.1); }      // shot in the middle of a word
 const enemyCry = (ac, out, { head, vol, pan, muffled }) => playVoice(ac, out, head ? 'enemy-headshot' : 'enemy', { vol: vol * (head ? VOICE.head : VOICE.enemy), pan, muffled });
 function playerCry(ac, out) { playVoice(ac, out, 'player', { vol: VOICE.player }); }
 
