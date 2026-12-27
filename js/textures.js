@@ -268,5 +268,8 @@ function makeTextures() {
       let c = mix([150, 140, 118], [120, 116, 102], v); if (body) c = X < 0 ? [70, 76, 74] : [58, 64, 62]; if (neck && !(body && e > 2.4)) c = [126, 94, 68]; if (collar && e > 2.4) c = [92, 98, 94]; if (ear) c = [138, 102, 74]; if (head) c = X < 2.5 ? [164, 124, 92] : [138, 102, 74];
       if (head && Y < 23.5) c = mix(c, [58, 48, 40], 0.45); if (hair) c = [44, 36, 30]; if (head && !hair) { if (e > 1.4 && e < 4.4 && Y > 29 && Y < 30) c = [48, 38, 32]; if (e > 2 && e < 4 && Y > 27 && Y < 28) c = [40, 32, 28]; if (e < 1 && Y > 24 && Y < 25) c = [122, 88, 64]; if (e < 3.2 && Y > 22 && Y < 24) c = [46, 38, 32]; if (e < 1.6 && Y > 20.6 && Y < 21.6) c = [116, 72, 58]; }
       return lit(c, grain(0.1)); }); }
+  // --- your soldier's head (js/operator.js): the black knit of the balaclava, the coated glass of the night vision goggles. Last, so every picture above stays the same ---
+  { const a = cloud(4); make('balaclava', 32, 32, [0.05, 0.05], (u, v, x) => lit([33, 33, 36], (x % 3 === 0 ? 0.72 : 1) * (0.84 + a(u, v) * 0.32) * grain(0.14))); }
+  make('nvLens', 32, 32, null, (u, v) => { const x = u - 0.5, y = v - 0.5, r = Math.hypot(x, y) * 2; let c = mix([44, 58, 168], [14, 18, 62], step(0.1, 0.8, r)); if (Math.abs(r - 0.66) < 0.05) c = [48, 52, 128]; if (Math.hypot(x + 0.13, y - 0.17) < 0.09) c = [128, 146, 224]; return lit(r > 0.92 ? [16, 17, 22] : c, grain(0.05)); });
   return out;
 }
