@@ -72,7 +72,7 @@ function makeHits(ac, out) {
   // a sound somewhere in the level: quieter, duller and a little later the further away it is. open: nothing in between
   function at(name, p, open = true, o = {}) { const { dist, pan } = where(p); if (dist > BANGS.reach) return; return play(name, { vol: (o.vol || 1) * (open ? 1 : BANGS.wall) / (1 + dist * BANGS.fade), pan, top: open ? Math.max(1800, 16000 / (1 + dist * 0.09)) : 900, delay: dist / 340 + (o.delay || 0), pitch: o.pitch }); }
   return {
-    clips, play,
+    clips, play, maker: { clip, grains, ring, R },      // js/own.js uses the same maker
     // a bullet lands in the level. mine: your own shot, so you see the place
     impact(hit, dir, mine) {
       const p = hit.p.map((v, i) => v + hit.n[i] * 0.05), open = mine || clearLine([head.x, head.y, head.z], p), kind = surfaceAt(hit); at(kind, p, open);

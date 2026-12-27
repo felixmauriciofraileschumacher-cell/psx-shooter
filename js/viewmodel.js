@@ -263,7 +263,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
 
   // --- placeholder sound, made from noise ---
-  let ac = null, out = null, amb = null, chopper = null, bangs = null, ambVolume = 1, muted = false, endSuccess = null;      // every sound goes through `out`
+  let ac = null, out = null, amb = null, chopper = null, bangs = null, own = null, ambVolume = 1, muted = false, endSuccess = null;      // every sound goes through `out`
   function noise(len, freq, vol, delay = 0, pan = 0) {
     if (!ac) return; const t = ac.currentTime + delay, n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
@@ -309,7 +309,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     if ((hit.through ? hit.through.next : hit).kind === 'player') { noise(0.12, 320, 1.2); noise(0.05, 1600, 0.4); }
   }
 
-  function playerDies() { if (ac) playerCry(ac, out); }
+  function playerDies() { if (ac) playerCry(ac, out); if (own) own.died(); }
   function enemyDies({ from, head: inHead }) {
     if (ac) hushVoice(ac, from);
     if (!ac) return; const dx = from.x - head.x, dz = from.z - head.z, dist = Math.hypot(dx, dz), open = clearLine([head.x, head.y, head.z], eyeOf(from));
@@ -351,14 +351,6 @@ function makeViewmodel(world, onHurt, blood, tex) {
     else { const k = Math.min(1, speed / 2.2); noise(0.09, 230, 1.2 * v * k, 0, pan); noise(0.05, open ? 1700 : 500, 0.25 * v * k, 0, pan); }
   }
 
-  // a footstep: a low thump plus a scuff. Outside is gritty, inside is harder and duller.
-  function footstep(speed, outside) {
-    const v = Math.min(1.7, speed / TUNE.walk) ** 1.5 * (player.crouched ? 0.6 : 1), r = 0.85 + Math.random() * 0.3;
-    noise(0.09, 190 * r, 1.1 * v);
-    if (outside) { noise(0.11, 2300 * r, 0.1 * v, 0.012); noise(0.07, 3800 * r, 0.05 * v, 0.05); }
-    else noise(0.035, 1300 * r, 0.22 * v);
-  }
-
   // a damped spring, in small steps so it behaves the same at any frame rate
   const spring = (k, c) => ({ x: 0, v: 0, to(target, dt) { const n = Math.ceil(dt / 0.006), h = dt / n; for (let i = 0; i < n; i++) { this.v += ((target - this.x) * k - this.v * c) * h; this.x += this.v * h; } return this.x; } });
   const turnX = spring(85, 10.5), turnY = spring(95, 12), pushX = spring(75, 9.5), pushZ = spring(80, 11), strafe = spring(52, 8.5), twist = spring(260, 22), jerk = spring(260, 22), stride = spring(120, 21), flip = spring(210, 19), press = spring(190, 20), bumpY = spring(330, 15), bumpX = spring(330, 15), bumpZ = spring(280, 14), dipY = spring(95, 14), dipX = spring(75, 12), dipZ = spring(60, 10), dipTurn = spring(50, 9.5), landY = spring(230, 21), landX = spring(170, 17), landZ = spring(130, 15), trail = spring(90, 15), swingX = spring(SWING.pull, SWING.calm), swingY = spring(SWING.pull * 1.2, SWING.calm * 1.2), hitF = spring(260, 20), hitS = spring(260, 20), gunF = spring(150, 14), gunS = spring(150, 14), seatZ = spring(300, 21), seatR = spring(260, 19), duckS = spring(85, 11), leanS = spring(80, 10), sinkY = spring(150, 19), sinkX = spring(150, 19), joltX = spring(1300, 36), joltY = spring(1300, 36), view = { x: 0, y: 0, roll: 0, shake: 0, pitch: 0, yaw: 0 }; let clock = 0, avX = 0, avZ = 0;
@@ -371,7 +363,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
   let bumpT = 0, swungX = 0, swungY = 0, aimRoll = 0, aimTurn = 0, aimNod = 0, flipT = 0, pressT = 0, kick = 0, bob = 0, swayX = 0, swayY = 0, py = player.yaw, pp = player.pitch, flashT = 0, steps = 0, dead = 0, slideT = 9, ownT = 0;
   return {
-    wake() { if (endSuccess) { endSuccess(); endSuccess = null; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!out) { out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(limiter(ac)); } amb = amb || makeAmbience(ac, out); chopper = chopper || makeHawkSound(ac, out); bangs = bangs || makeHits(ac, out); loadVoices(ac); } catch { /* no sound */ } },
+    wake() { if (endSuccess) { endSuccess(); endSuccess = null; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!out) { out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(limiter(ac)); } amb = amb || makeAmbience(ac, out); chopper = chopper || makeHawkSound(ac, out); bangs = bangs || makeHits(ac, out); own = own || makeOwnSounds(ac, out, bangs.maker); own.silence(); loadVoices(ac); } catch { /* no sound */ } },
     update(dt) {
       for (const e of gun.events.splice(0)) {
         sounds[e.type === 'shot' && gun.which === 'pistol' ? 'pistol' : e.type](e); if (e.type === 'mode') flipT = FLIP.hold; if (e.type === 'door' && e.d.open && !busy()) doorT = 0; if (e.type === 'docs') reachOut('docs'); if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.2 : 1; landY.v -= PUSH.bop * k; } if (e.type === 'checked') { bumpY.v += 0.3; bumpX.v += 1.1; bumpZ.v -= 0.6; joltX.v += 0.2; } if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.6 : 1; joltX.v += BREAK.jolt * k; joltY.v += BREAK.jolt * k * (Math.random() < 0.5 ? -0.6 : 0.6); bumpZ.v += BREAK.shove * k; bumpX.v += BREAK.shove * 0.6 * k * (Math.random() - 0.5); } if (e.type !== 'shot') continue;
@@ -387,10 +379,10 @@ function makeViewmodel(world, onHurt, blood, tex) {
       const a = gun.aim * gun.aim * (3 - 2 * gun.aim), hip = 1 - a, speed = Math.hypot(player.vx, player.vz), stepWas = Math.floor(bob / Math.PI);
       const outside = outdoors();
       if (speed < 0.15) bob = (stepWas + 0.6) * Math.PI;      // standing still: the next step lands soon after setting off
-      else { bob += speed * dt * (player.crouched ? 3.3 : player.sprinting ? 2.05 : 2.5); if (Math.floor(bob / Math.PI) !== stepWas) { steps++; footstep(speed, outside); const h = outOf(WEIGHT.land, Math.min(1.2, speed / (player.crouched ? TUNE.crouchWalk : player.sprinting ? TUNE.sprint : TUNE.walk))) * (1 - WEIGHT.uneven / 2 + Math.random() * WEIGHT.uneven) * (Math.abs(climb) > 0.4 ? WEIGHT.steep : 1); landY.v -= h; landX.v -= h * WEIGHT.tip; landZ.v += h * WEIGHT.tilt * (steps % 2 ? 1 : -1); } }
+      else { bob += speed * dt * (player.crouched ? 3.3 : player.sprinting ? 2.05 : 2.5); if (Math.floor(bob / Math.PI) !== stepWas) { steps++; if (own) own.step(speed); const h = outOf(WEIGHT.land, Math.min(1.2, speed / (player.crouched ? TUNE.crouchWalk : player.sprinting ? TUNE.sprint : TUNE.walk))) * (1 - WEIGHT.uneven / 2 + Math.random() * WEIGHT.uneven) * (Math.abs(climb) > 0.4 ? WEIGHT.steep : 1); landY.v -= h; landX.v -= h * WEIGHT.tip; landZ.v += h * WEIGHT.tilt * (steps % 2 ? 1 : -1); } }
       // stairs: the gun trails behind the way up or down. Landing after a fall: the arms and the view give way
       { const was = floorY; if (Math.abs(player.y - floorY) > 1) { floorY = player.y; climb = 0; } else { floorY += (player.y - floorY) * (1 - Math.exp(-14 * dt)); climb += ((floorY - was) / Math.max(dt, 0.001) - climb) * (1 - Math.exp(-9 * dt)); }
-        if (player.vy < 0) falling = Math.min(falling, player.vy); else { const f = Math.min(WEIGHT.drop.top, -falling); if (f > WEIGHT.drop.from && !life.over) { const D = WEIGHT.drop; landY.v -= f * D.gun; landX.v -= f * D.tip; landZ.v += f * D.tip * 0.25; sinkY.v -= f * D.view; sinkX.v -= f * D.nod; footstep(TUNE.walk * Math.min(1.5, f / 3), outside); } falling = 0; } }
+        if (player.vy < 0) falling = Math.min(falling, player.vy); else { const f = Math.min(WEIGHT.drop.top, -falling); if (f > WEIGHT.drop.from && !life.over) { const D = WEIGHT.drop; landY.v -= f * D.gun; landX.v -= f * D.tip; landZ.v += f * D.tip * 0.25; sinkY.v -= f * D.view; sinkX.v -= f * D.nod; if (own) own.step(TUNE.walk * Math.min(1.5, f / 3), true); } falling = 0; } }
       const lag = 1 - Math.exp(-10 * dt); moveSmoke(dt, player.yaw - py, player.pitch - pp, gun.aim); const limit = v => Math.max(-MOTION.maxTurn, Math.min(MOTION.maxTurn, v)), per = Math.max(dt, 0.001); swayX = turnX.to(-limit((player.yaw - py) / per * MOTION.turn), dt); swayY = turnY.to(-limit((player.pitch - pp) / per * MOTION.turn), dt); { const Q = SWING, far = v => Math.max(-0.45, Math.min(0.45, v)), soft = v => Q.most * Math.tanh(v / Q.most); swingX.x = far(swingX.x - (player.yaw - py) * Q.share); swingY.x = far(swingY.x - (player.pitch - pp) * Q.share); swungX = soft(swingX.to(0, dt)); swungY = soft(swingY.to(0, dt)); }      // see SWING
       py = player.yaw; pp = player.pitch;
       const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw), side = player.vx * cos - player.vz * sin, ahead = -player.vx * sin - player.vz * cos; clock += dt;
@@ -479,14 +471,14 @@ function makeViewmodel(world, onHurt, blood, tex) {
       const soft = 1 - Math.exp(-GUNLIGHT.speed * dt), lit = outside ? 0.88 : 1; sky.intensity += (0.7 * lit * bright * day - sky.intensity) * soft; sun.intensity += (0.54 * lit * lit * bright ** 1.4 * day - sun.intensity) * soft; sun.color.lerp(inSun ? daySun : warmth > 0.5 ? warmSun : coolSun, soft);
     },
     get sight() { return sight; },
-    ambience(dt, playing) { if (amb) { amb.setVolume(ambVolume); amb.update(dt, playing, !outdoors()); } },
+    ambience(dt, playing) { if (amb) { amb.setVolume(ambVolume); amb.update(dt, playing, !outdoors()); } if (own) own.update(dt, playing, ambVolume); },
     rotor(place, playing) { if (chopper) chopper.update(place, playing, !outdoors()); },      // the Black Hawk
     setMute(on) { muted = on; if (out) out.gain.setTargetAtTime(on ? 0 : 1, ac.currentTime, 0.02); },
     sleep(on) { if (ac) on ? ac.suspend() : ac.resume(); },      // all sound stops while the game's tab is in the background
     get volume() { return out && out.gain.value; },
     menuSound(name) { const wait = muted ? 0.06 : 0; this.wake(); if (ac) sounds[name](wait); },      // the wait lets the click that turns sound back on be heard
     setAmbience(v) { ambVolume = v; },
-    clear() { for (const m of marks) world.remove(m); marks.length = nextMark = 0; for (const m of doorMarks) m.removeFromParent(); doorMarks.length = 0; blood.clear(); for (const s of smoke) scene.remove(s.o); smoke.length = heat = 0; dead = 0; reach = null; reachW = 0; doorT = hitT = 9; for (const k of [hitF, hitS, gunF, gunS]) k.x = k.v = 0; folder.visible = false; },
+    clear() { if (own) own.silence(); for (const m of marks) world.remove(m); marks.length = nextMark = 0; for (const m of doorMarks) m.removeFromParent(); doorMarks.length = 0; blood.clear(); for (const s of smoke) scene.remove(s.o); smoke.length = heat = 0; dead = 0; reach = null; reachW = 0; doorT = hitT = 9; for (const k of [hitF, hitS, gunF, gunS]) k.x = k.v = 0; folder.visible = false; },
     view,
     prepare(renderer) { renderer.compile(scene, cam); lensPic.prepare(renderer); },
     get magSpot() { return magSpot; },
@@ -499,7 +491,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     toggleLaser() { this.pressModule('laser'); }, toggleTorch() { this.pressModule('torch'); },
     pressModule(what) { if (gun.next || life.over) return; const small = gun.which === 'pistol', to = small ? gun.small : gun; if (!small && !rifle.module) { if (what === 'laser') gun.laser = !gun.laser; return; }      // SR-25: H switches between the scope and the red dot above it
       to[what] = !to[what]; pressT = PRESS.hold; if (ac) { noise(0.012, 3800, 0.35); noise(0.01, 2200, 0.25, 0.03); } },
-    get laser() { return moduleOn('laser'); }, get bangs() { return bangs; },
+    get laser() { return moduleOn('laser'); }, get bangs() { return bangs; }, get own() { return own; },
     aimTorch, torch,
     setRifle,
     setSight(name) { GEAR.sight = name; rifle.setSight(name); },
