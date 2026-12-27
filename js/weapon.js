@@ -82,7 +82,7 @@ function rayTurned(o, d, px, py, pz, rot, b) {
 function shootRay(o, d, houseOnly, skip) {      // skip: a door to ignore, because the bullet just went through it
   let best = { t: 100, n: null, kind: 'miss' };
   const see = (h, extra) => { if (h && h.t < best.t) best = { ...h, ...extra }; };
-  for (const b of LEVEL.boxes) see(rayBox(o, d, b), { kind: 'wall' });
+  for (const b of LEVEL.boxes) see(rayBox(o, d, b), { kind: 'wall', box: b });
   for (const k of LEVEL.doors) {
     if (k === skip) continue; const leaf = { x0: 0, x1: k.to - k.from, y0: 0, y1: k.h, z0: -0.03, z1: 0.03 };
     if (k.slide) { see(rayBox(o, d, doorBox(k)), { kind: 'door', door: k }); continue; }
@@ -114,7 +114,7 @@ function fireOnce() {
   if (hit.target) { hit.target.jolt = true; hit.target.hurt = { dir, part: hit.part, p: hit.p }; hit.target.hits += (hit.part === 'head' ? GUN.bodyHits : (hit.part === 'legs' ? LEGS : 1) * powerAt(first.t + (passed ? hit.t : 0))) * keep; if (hit.target.hits >= GUN.bodyHits) { hit.target.down = true; life.events.push({ type: 'die', from: hit.target, head: hit.part === 'head' }); } foeHit(hit.target); }
   gun.ammo--; gun.shots++;
   gun.climb += GUN.kick + (aimed('aimKick') - GUN.kick) * gun.aim; p.yaw += (Math.random() - 0.5) * GUN.sideKick;
-  gun.events.push({ type: 'shot', hit: first }); makeNoise(p.x, p.y, p.z, GUN.hear);
+  gun.events.push({ type: 'shot', hit: first, dir: way }); makeNoise(p.x, p.y, p.z, GUN.hear);
 }
 function startCheck() {
   if (gun.reloading || gun.checking || gun.next || gun.low > 0.3) return;

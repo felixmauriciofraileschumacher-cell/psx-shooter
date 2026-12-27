@@ -248,13 +248,14 @@ function makeViewmodel(world, onHurt, blood, tex) {
     const wood = wooden(door), dx = p[0] - head.x, dz = p[2] - head.z, dist = Math.hypot(dx, dz), pan = dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0, v = 1 / (1 + dist * 0.12); doorHole(door, p, n, false, wood);
     if (!wood) { for (let i = 0; i < 7; i++) bit(world, spark, [0.008, 0.008, 0.022], p, n.map(q => q * (1 + Math.random() * 2) + (Math.random() - 0.5) * 3), 0.12 + Math.random() * 0.12); noise(0.03, 5200, 0.5 * v, 0, pan); clang(0.22 * v, 2.3 + Math.random() * 0.5); return; }
     noise(0.05, 1700, 0.8 * v, 0, pan); noise(0.09, 480, 0.9 * v, 0, pan); const chips = (at, way, count, speed) => { for (let i = 0; i < count; i++) bit(world, splinter, [0.007, 0.008 + Math.random() * 0.03, 0.006], at, way.map(q => q * speed * (0.5 + Math.random()) + (Math.random() - 0.5) * 1.4), 0.4); }; chips(p, n, 3, 1.3);
-    if (!through) return; doorHole(door, through.p, through.n, true, wood); chips(through.p, through.dir, 7, 2.6); const next = through.next; if (next.kind !== 'player') impact(next); if (next.kind === 'target' && next.part !== 'head') noise(0.1, 420, 0.7 * v, 0.02, pan);      // a dull thud tells you that you hit someone
+    if (!through) return; doorHole(door, through.p, through.n, true, wood); chips(through.p, through.dir, 7, 2.6); const next = through.next; if (next.kind !== 'player') impact(next, through.dir);
   }
-  function impact(hit) {
+  function impact(hit, dir, mine) {      // sounds: js/hits.js
     if (hit.kind === 'door' && hit.n) return doorHit(hit); const { p, n, kind, target, part } = hit;
-    if (kind === 'target') { blood.hit(p, target.hurt.dir, part === 'head'); if (part === 'head') { noise(0.07, 1400, 0.45); noise(0.12, 420, 0.5, 0.02); } return; }
+    if (kind === 'target') { blood.hit(p, target.hurt.dir, part === 'head'); if (part === 'head') { noise(0.07, 1400, 0.45); noise(0.12, 420, 0.5, 0.02); } else if (bangs) bangs.body(p); return; }
     if (!n) return;
     if (kind === 'wall') {
+      if (bangs) bangs.impact(hit, dir, mine);
       const m = marks[nextMark] || (marks[nextMark] = new THREE.Mesh(markGeo, markMat)); nextMark = (nextMark + 1) % 80; world.add(m);
       m.position.set(...p.map((v, i) => v + n[i] * 0.004)); m.lookAt(...p.map((v, i) => v + n[i]));
     }
@@ -262,7 +263,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
 
   // --- placeholder sound, made from noise ---
-  let ac = null, out = null, amb = null, chopper = null, ambVolume = 1, muted = false, endSuccess = null;      // every sound goes through `out`
+  let ac = null, out = null, amb = null, chopper = null, bangs = null, ambVolume = 1, muted = false, endSuccess = null;      // every sound goes through `out`
   function noise(len, freq, vol, delay = 0, pan = 0) {
     if (!ac) return; const t = ac.currentTime + delay, n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
@@ -300,7 +301,8 @@ function makeViewmodel(world, onHurt, blood, tex) {
     akFlash.position.set(...m); akLight.position.set(...m); akFlash.rotation.z = Math.random() * 3; akT = 0.04;
     const len = Math.max(0.1, hit.t - 1.1), tr = new THREE.Mesh(cube, tracerMat); tr.scale.set(0.012, 0.012, len); tr.position.set(...m.map((v, i) => v + dir[i] * len / 2)); tr.lookAt(...m.map((v, i) => v + dir[i] * 50)); world.add(tr); tracers.push({ tr, life: 0.05 });
     if (hit.through) { const { p, dir: d, next } = hit.through, L = Math.max(0.05, next.t - 0.1), k = new THREE.Mesh(cube, tracerMat); k.scale.set(0.012, 0.012, L); k.position.set(...p.map((v, i) => v + d[i] * L / 2)); k.lookAt(...p.map((v, i) => v + d[i] * 50)); world.add(k); tracers.push({ tr: k, life: 0.05 }); }      // the part behind a door
-    if (hit.kind !== 'player') impact(hit);
+    if (hit.kind !== 'player') impact(hit, dir);
+    if (bangs && (hit.through ? hit.through.next : hit).kind !== 'player') { bangs.pass(m, dir, hit.t - 0.95); if (hit.through) bangs.pass(hit.through.p, hit.through.dir, hit.through.next.t); }
     const pan = dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0;
     const open = clearLine([head.x, head.y, head.z], eyeOf(from)), v = (open ? 1 : 0.6) / (1 + dist * 0.09);
     if (!ac || !playAk(ac, out, dist, open, pan)) { noise(0.28, open ? 2600 : 700, 1.1 * v, 0, pan); noise(0.05, open ? 7000 : 1500, 0.6 * v, 0, pan); }
@@ -361,11 +363,11 @@ function makeViewmodel(world, onHurt, blood, tex) {
   }
   let bumpT = 0, swungX = 0, swungY = 0, aimRoll = 0, aimTurn = 0, aimNod = 0, flipT = 0, pressT = 0, kick = 0, bob = 0, swayX = 0, swayY = 0, py = player.yaw, pp = player.pitch, flashT = 0, steps = 0, dead = 0, slideT = 9, ownT = 0;
   return {
-    wake() { if (endSuccess) { endSuccess(); endSuccess = null; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!out) { out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(limiter(ac)); } amb = amb || makeAmbience(ac, out); chopper = chopper || makeHawkSound(ac, out); loadVoices(ac); } catch { /* no sound */ } },
+    wake() { if (endSuccess) { endSuccess(); endSuccess = null; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!out) { out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(limiter(ac)); } amb = amb || makeAmbience(ac, out); chopper = chopper || makeHawkSound(ac, out); bangs = bangs || makeHits(ac, out); loadVoices(ac); } catch { /* no sound */ } },
     update(dt) {
       for (const e of gun.events.splice(0)) {
         sounds[e.type === 'shot' && gun.which === 'pistol' ? 'pistol' : e.type](e); if (e.type === 'mode') flipT = FLIP.hold; if (e.type === 'door' && e.d.open && !busy()) doorT = 0; if (e.type === 'docs') reachOut('docs'); if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.2 : 1; landY.v -= PUSH.bop * k; } if (e.type === 'checked') { bumpY.v += 0.3; bumpX.v += 1.1; bumpZ.v -= 0.6; joltX.v += 0.2; } if (e.type === 'bang' || e.type === 'broken') { const k = e.type === 'broken' ? 1.6 : 1; joltX.v += BREAK.jolt * k; joltY.v += BREAK.jolt * k * (Math.random() < 0.5 ? -0.6 : 0.6); bumpZ.v += BREAK.shove * k; bumpX.v += BREAK.shove * 0.6 * k * (Math.random() - 0.5); } if (e.type !== 'shot') continue;
-        kick = 1; pullT = TRIGGER.hold; off = 0; const hard = SHAKE.shot.jolt * (1 - (1 - SHAKE.shot.aimed) * gun.aim); joltX.v += hard * (0.7 + Math.random() * 0.5); joltY.v += hard * (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4); twist.v += (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random()) * RECOIL.twist; jerk.v += (Math.random() - 0.5) * RECOIL.swing; shotSmoke(); flashT = 0.03; flash.rotation.z = Math.random() * 3; impact(e.hit);
+        kick = 1; pullT = TRIGGER.hold; off = 0; const hard = SHAKE.shot.jolt * (1 - (1 - SHAKE.shot.aimed) * gun.aim); joltX.v += hard * (0.7 + Math.random() * 0.5); joltY.v += hard * (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4); twist.v += (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random()) * RECOIL.twist; jerk.v += (Math.random() - 0.5) * RECOIL.swing; shotSmoke(); flashT = 0.03; flash.rotation.z = Math.random() * 3; impact(e.hit, e.dir, true); if (bangs) bangs.brass(gun.which === 'pistol');
         if (gun.which === 'pistol') { slideT = 0; ownT = 0.045; if (akT <= 0) akLight.position.set(head.x - Math.sin(player.yaw) * 0.8, head.y - 0.05, head.z - Math.cos(player.yaw) * 0.8); }
         bit(root, brass, [0.005, 0.005, 0.018], [0.018, hold.bore + 0.004, hold.port], [0.9 + Math.random() * 0.4, 0.5 + Math.random() * 0.3, 0.25], 0.4);
       }
@@ -489,7 +491,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
     toggleLaser() { this.pressModule('laser'); }, toggleTorch() { this.pressModule('torch'); },
     pressModule(what) { if (gun.next || life.over) return; const small = gun.which === 'pistol', to = small ? gun.small : gun; if (!small && !rifle.module) { if (what === 'laser') gun.laser = !gun.laser; return; }      // SR-25: H switches between the scope and the red dot above it
       to[what] = !to[what]; pressT = PRESS.hold; if (ac) { noise(0.012, 3800, 0.35); noise(0.01, 2200, 0.25, 0.03); } },
-    get laser() { return moduleOn('laser'); },
+    get laser() { return moduleOn('laser'); }, get bangs() { return bangs; },
     aimTorch, torch,
     setRifle,
     setSight(name) { GEAR.sight = name; rifle.setSight(name); },
