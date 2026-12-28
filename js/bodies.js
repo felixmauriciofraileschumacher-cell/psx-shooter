@@ -68,7 +68,7 @@ function makeBodies(scene, art, blood) {
   const HIP = PERSON.hip, GUN_AT = PERSON.gunAt, DROP = 0.01;
   targets.forEach((t, i) => {
     const m = t.mesh = new THREE.Group(); m.rotation.order = 'YXZ'; scene.add(m);
-    t.body = { ...makePerson(m, art, i % 3, i % 2), me: someone(i), style: { calm: 1, search: 0, fight: 0 }, mix: null, startle: 0, push: calmBody(), rest: 0, dead: 0, fall: null, drop: null, time: i * 1.7 }; t.body.torso.rotation.order = t.body.head.rotation.order = 'YXZ';      // first turned, then leaning that way
+    t.body = { ...makePerson(m, art, i % 3), me: someone(i), style: { calm: 1, search: 0, fight: 0 }, mix: null, startle: 0, push: calmBody(), rest: 0, dead: 0, fall: null, drop: null, time: i * 1.7 }; t.body.torso.rotation.order = t.body.head.rotation.order = 'YXZ';      // first turned, then leaning that way
   });
   const bend = (leg, a, b) => { leg.thigh.rotation.set(-a, 0, 0); leg.shin.rotation.set(b, 0, 0); };     // a: knee forward, b: heel back
 

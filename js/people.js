@@ -2,13 +2,14 @@
 // Just under 14,000 triangles each, including 4,200 for the AK-47.
 // Three outfits: 0 beret and plate vest, 1 head wrap and cartridge belts, 2 bare head and chest rig. The shape of each outfit is built once and shared by everyone who wears it. The AK-47 comes from ak47.js.
 // light: how bright they are, so they can be spotted in dark rooms. hip: height of the hips. The other values are lengths in metres. gunAt: where the rifle is, seen from between the shoulders
-const PERSON = { light: 1.45, hip: 0.88, thigh: 0.43, shoulder: 0.5, upper: 0.285, fore: 0.255, gunAt: [-0.1, 0.07, 0.44], shapes: [],
+const PERSON = { light: 1.45, hip: 0.88, thigh: 0.43, shoulder: 0.5, upper: 0.285, fore: 0.255, gunAt: [-0.1, 0.07, 0.44], shapes: [], faces: [2, 4, 3],      // faces: which photo each outfit has, see js/faces.js: 2 full beard, 3 grey curls, 4 bald
+ 
   carry: { grip: [-0.12, -0.18, 0.28], turn: [0.3, 0.85, 0.1] } };      // running: where the right hand is, seen from between the shoulders, and how the rifle is turned (down, to their left, rolled)
 PERSON.calm = [{ grip: [-0.13, -0.27, 0.2], turn: [0.62, 0.8, 0.15] }, { grip: [-0.15, -0.3, 0.19], turn: [0.95, 0.35, 0.05] }];      // relaxed, two ways: across the belly, or hanging lower. Everybody is somewhere in between
 // The skeleton, in this order. The "half" bones sit in a joint and turn half as far as the joint itself: they keep elbows, knees and shoulders round.
 const BONE = { hips: 0, torso: 1, head: 2, arm: k => 3 + k * 4, leg: k => 11 + k * 4, foot: k => 19 + k, hand: k => 21 + k };      // each arm: half, upper, half, lower. each leg the same. k: 0 = right, 1 = left
 
-function makePerson(group, art, outfit, tone) {
+function makePerson(group, art, outfit) {
   const V = (...a) => new THREE.Vector3(...a), Q = () => new THREE.Quaternion(), Z = V(0, 0, 1);
   const joint = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
   const half = (parent, turn, place, rest) => { const g = joint(parent, 0, 0, 0), back = rest.clone().invert(), q = Q(), none = Q(); g.updateMatrix = function () { place(g.position); turn(q).multiply(back); g.quaternion.copy(none).slerp(q, 0.5); THREE.Object3D.prototype.updateMatrix.call(g); }; return g; };
@@ -33,7 +34,7 @@ function makePerson(group, art, outfit, tone) {
   group.updateWorldMatrix(true, true); const start = group.matrixWorld.clone().invert(), rest = bones.map(b => start.clone().multiply(b.matrixWorld)), skeleton = new THREE.Skeleton(bones, rest.map(m => m.clone().invert()));
   const skin = PERSON.shapes[outfit] ??= shapePerson(outfit, limbs, rest);
   for (const { name, geometry } of skin) {
-    const m = new THREE.SkinnedMesh(geometry, art.mat(name.replace('*', tone), true, true)); m.bind(skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; group.add(m); shapes.push(m); count += geometry.index.count / 3;
+    const m = new THREE.SkinnedMesh(geometry, art.mat(name.replace('*', PERSON.faces[outfit]), true, true)); m.bind(skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; group.add(m); shapes.push(m); count += geometry.index.count / 3;
   }
   if (typeof shadowOnly === 'function') {      // in the game, not in the model viewer: their shadows are drawn with one shape for the body and one for the rifle, see js/speed.js
     for (const m of shapes) { m.castShadow = false; m.userData.full = m.geometry; }
@@ -120,7 +121,7 @@ function headForm({ V, clamp, hill, TAU, between3, pow }) {
   return { skull, turned, skullAt };
 }
 
-// The skin of one outfit: a list of { name: texture, geometry }. A * in the name becomes the skin tone. rest: where each bone is in the modelling pose
+// The skin of one outfit: a list of { name: texture, geometry }. A * in the name becomes the number of the face. rest: where each bone is in the modelling pose
 function shapePerson(outfit, limbs, rest) {
   const tool = skinTools(PERSON.light), { V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, pouch, band, chain, creases, finish } = tool;
 
@@ -235,7 +236,7 @@ function shapePerson(outfit, limbs, rest) {
     net('foeWrapGrey', 22, 8, (u, v, i, j) => { const a = (u - 0.5) * TAU, low = 0.166 - 0.028 * ease((Math.abs(a) - 0.55) / 0.8), y = low + (0.2685 - low) * Math.max(0, v * 1.12 - 0.12), q = skullAt(a, Math.min(0.266, y), 0).p, r = v < 0.05 ? -0.005 : 0.0115 + cloth(a, y, 1.5) * (1 - v), L = Math.hypot(q.x, q.z) || 1; return { p: V(q.x + q.x / L * r, y + 0.012 * v * v, q.z + q.z / L * r), uv: [u * 0.5, y + a * 0.02], s: v < 0.05 ? 0.65 : 0.92 + v * 0.15 }; }, { cap1: 1.1 });
     pouch('foeWrapGrey', 0, -0.028, -0.112, 0.042, 0.07, 0.012, Math.PI, { puff: 0.006, shade: 0.95 });      // the loose end at the back
   }
-  if (O === 2) net('foeHair', 26, 7, (u, v, i, j) => { const a = turned(u), q = Math.abs(a), edge = q < 0.85 ? 0.217 - 0.012 * ease((q - 0.3) / 0.5) : q < 1.75 ? 0.205 - 0.085 * ease((q - 0.85) / 0.35) + 0.045 * hill(q - 1.62, 0.2) : 0.12 - 0.052 * ease((q - 1.75) / 0.8), y = edge + (0.267 - edge) * Math.max(0, v * 1.12 - 0.12), { p } = skullAt(a, y), L = Math.hypot(p.x, p.z) || 1, r = v < 0.05 ? -0.003 : 0.0065 + 0.0022 * Math.sin(a * 17 + y * 190); p.x += p.x / L * r; p.z += p.z / L * r; p.y += 0.009 * ease(v * 1.4 - 0.3); return { p, uv: [u * 0.6, y], s: v < 0.05 ? 0.7 : 1 }; }, { cap1: true });
+  if (O === 2) { const up = [0.19, 0.2, 0.21, 0.22, 0.231, 0.241, 0.25, 0.257, 0.2625, 0.2665]; net('foeFace*', 24, up.length - 1, (u, v, i, j) => { const k = up[j], { p, s } = skullAt(turned(u), k, 0.0004 + 0.012 * ease((k - 0.192) / 0.035)); p.y += 0.012 * ease((k - 0.2) / 0.06); return { p, s, uv: [u, k / 0.268] }; }, { cap1: true }); }      // the top of the head, 12 mm thicker because of the hair, which is in the photo of the face
 
   // --- scarves ---
   tool.W = p => { const k = ease((p.y - hip - 0.56) / 0.1) * 0.45; return [[BONE.torso, 1 - k], [BONE.head, k]]; };

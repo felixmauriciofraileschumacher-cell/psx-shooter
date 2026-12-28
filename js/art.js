@@ -16,7 +16,7 @@ const TIMES = {
   },
 };
 function makeArt(scene) {
-  const tex = makeTextures(), cache = {}, mats = {};
+  const tex = faceTextures(makeTextures()), cache = {}, mats = {};
   // one material per texture; `baked` ones multiply the shading stored in the level
   const made = (round, m) => { if (round) m.defines = { ...m.defines, NO_SLIDE: '' }; return m; };      // rounded bodies skip the depth correction in psx.js
   const mat = (name, baked = true, round = false) => cache[name + baked + round] ??= made(round, name === 'window' ? new THREE.MeshBasicMaterial({ map: tex.window }) : name === 'ember' ? new THREE.MeshBasicMaterial({ map: tex.ember, vertexColors: true }) : new THREE.MeshLambertMaterial({ map: tex[name], vertexColors: baked, shadowSide: THREE.DoubleSide, ...(name === 'leaf' ? { alphaTest: 0.5, side: THREE.DoubleSide } : name === 'holes' ? { alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3 } : {}) }));
