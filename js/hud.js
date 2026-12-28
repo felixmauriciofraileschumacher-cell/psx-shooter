@@ -47,7 +47,7 @@ function makeHud() {
     draw(v) {
       const now = JSON.stringify(v) + cv.width + cv.height; if (now === was) return; was = now; this.drawn++;
       const w = cv.width, h = cv.height, m = Math.round(h / 45) + 1, big = hudScale(h), white = '#e8e8e8', in1 = m + (v.side || 0); g.clearRect(0, 0, w, h);      // in1: distance to the left and right edge, more on phones with rounded corners
-      const low = h - m - 9 * big; text(v.health, in1, low, v.hurtBad ? '#ff3b30' : white, big); if (v.count) text(v.count, in1 + width('Health 100', big) + 6 * big, low, white, big);
+      const low = h - m - 9 * big; text(v.health, in1, low, v.hurtBad ? '#ff3b30' : white, big); if (v.count) text(v.count, in1 + width('100 HP', big) + 6 * big, low, white, big);
       const aw = width(v.ammo, big); text(v.ammo, w - in1 - aw, low, white, big); text(v.mode, w - in1 - (v.ammo ? aw + 8 * big : 0) - width(v.mode, big), low, white, big);
       if (v.warn) text(v.warn.text, w - in1 - width(v.warn.text, big), v.warn.up ? h - v.warn.up - 17 * big : low - 16 * big, '#ff3b30', big);      // above the ammo, or above the picture of the gun
       if (v.look) { const [one, two, x, y] = v.look, top = Math.round(y * h) - 38 * big, mid = t => Math.max(m, Math.min(w - m - width(t, big), Math.round(x * w - width(t, big) / 2))); text(one, mid(one), top, white, big); text(two, mid(two), top + 14 * big, '#e8e8e8c0', big, '#0000008a'); }      // the bullets in the magazine and in total, above it
