@@ -2,7 +2,7 @@
 // Layout from the user's Figma file "PSX Shooter", frame "Touch layout- General", 844 x 390.
 const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches || /[?&]touch\b/.test(location.search);
 // Phones and tablets are a bit easier, because aiming with your thumbs is slower: enemies notice you later, wait longer before the first shot, aim a bit worse and hurt you less (3 body hits instead of 2). A computer keeps the values in js/enemies.js
-if (TOUCH) Object.assign(FOE, { noticeBase: 0.25, noticePerMetre: 0.056, react: [0.6, 0.85], reactAgain: [0.35, 0.5], spread: [0.055, 0.16], firstSpread: [0.11, 0.29], damage: { legs: 25, body: 45, head: 100 }, nearMiss: 1 });
+if (TOUCH) Object.assign(FOE, { noticeBase: 0.25, noticePerMetre: 0.056, react: [0.6, 0.85], reactAgain: [0.35, 0.5], spread: [0.055, 0.16], firstSpread: [0.11, 0.29], damage: { legs: 25, body: 45, head: 100 }, nearMiss: 1 }), GLASS.bulb.hit = 0.1;
 // look: degrees the view turns per pixel of your thumb, at sensitivity 7. glue: seconds the gun stays up after letting go of aim-and-shoot. cancel: seconds of holding until the cancel buttons show, so they don't flash on a quick tap. wait: seconds a quick tap on it waits for the gun to be up. pull: holding aim-and-shoot on semi pulls the trigger again and again: at least this many seconds apart, or this many times the gun's shortest time between shots, and each time up to this share sooner or later. dead: part of the stick without effect. push: how far the knob moves, in pixels
 // lean: how far to drag sideways on the lean button before you lean, in pixels of the design
 const THUMB = { lean: 14, look: 0.3, glue: 0.5, wait: 1.2, cancel: 0.15, pull: [0.27, 1.9, 0.14], dead: 0.14, push: 46 };

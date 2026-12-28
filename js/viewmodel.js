@@ -301,9 +301,11 @@ function makeViewmodel(world, onHurt, blood, tex) {
     for (const [k, v] of [[1, 1], [1.62, 0.5]]) { const o = ac.createOscillator(), q = ac.createGain(); o.frequency.value = freq * k; q.gain.value = v; o.connect(q).connect(g); o.start(t); o.stop(t + len); }
     if (ac.createStereoPanner) { const q = ac.createStereoPanner(); q.pan.value = pan; g.connect(q).connect(out); } else g.connect(out);
   }
-  function glassNoise({ at: [x, y, z], broken }) {
+  // a light bulb bursts with a dull pop and only a few pieces
+  function glassNoise({ at: [x, y, z], broken, type }) {
     if (!ac) return; const dx = x - head.x, dz = z - head.z, dist = Math.hypot(dx, dz, y - head.y), pan = dist > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist)) : 0, open = clearLine([head.x, head.y, head.z], [x, y, z]), v = (open ? 1 : 0.5) / (1 + dist * 0.16), top = open ? 1 : 0.3, r = (a, b) => a + Math.random() * (b - a);
     noise(0.03, 11000 * top, 1.1 * v, 0.02, pan); noise(0.05, 5200 * top, 0.5 * v, 0.03, pan); for (let i = 0; i < 3; i++) tink(r(3200, 6400), 0.05 * v * top, r(0.03, 0.09), 0.02 + i * 0.018, pan);
+    if (type === 'bulb') { noise(0.045, 1500 * top, 1.5 * v, 0.01, pan); noise(0.12, 9000 * top, 0.7 * v, 0.02, pan); for (let i = 0; i < 11; i++) tink(r(4200, 8600), r(0.015, 0.045) * v * top, r(0.02, 0.08), 0.04 + Math.random() ** 1.4 * 0.75, pan); return; }
     if (!broken) return;
     noise(0.34, 9500 * top, 1.2 * v, 0.03, pan); noise(0.22, 3600 * top, 0.7 * v, 0.06, pan); for (let i = 0; i < 26; i++) { const t = 0.05 + Math.random() ** 1.5 * 0.95; tink(r(2400, 7800), r(0.02, 0.075) * v * top, r(0.03, 0.14), t, pan); if (i % 2) noise(0.02, 10000 * top, r(0.15, 0.45) * v, t, pan); }
   }
@@ -347,7 +349,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
         bit(root, brass, [0.005, 0.005, 0.018], [0.018, hold.bore + 0.004, hold.port], [0.9 + Math.random() * 0.4, 0.5 + Math.random() * 0.3, 0.25], 0.4);
       }
       for (let i = bits.length; i--;) { const b = bits[i]; b.life -= dt; b.v[1] -= (b.parent === root ? 3 : 7) * dt; b.o.position.x += b.v[0] * dt; b.o.position.y += b.v[1] * dt; b.o.position.z += b.v[2] * dt; b.o.rotation.x += 14 * dt; if (b.life <= 0) { b.parent.remove(b.o); bits.splice(i, 1); } }
-      for (const e of life.events.splice(0)) { if (e.type === 'ak') enemyShot(e); else if (e.type === 'hurt') { onHurt(e.from); gotHit(e); } else if (e.type === 'die') enemyDies(e); else if (e.type === 'dead') playerDies(); else if (e.type === 'glass') glassNoise(e); else if (e.type === 'arrive') carNoise(e); else enemyNoise(e); }
+      for (const e of life.events.splice(0)) { if (e.type === 'ak') enemyShot(e); else if (e.type === 'hurt') { onHurt(e.from); gotHit(e); } else if (e.type === 'die') enemyDies(e); else if (e.type === 'dead') playerDies(); else if (e.type === 'glass' || e.type === 'bulb') glassNoise(e); else if (e.type === 'arrive') carNoise(e); else enemyNoise(e); }
       akT -= dt; akFlash.visible = akT > 0; ownT -= dt; akLight.intensity = akT > 0 ? 1.6 : ownT > 0 ? 1.2 : 0;
       for (let i = tracers.length; i--;) if ((tracers[i].life -= dt) <= 0) { world.remove(tracers[i].tr); tracers.splice(i, 1); }
       kick *= Math.exp(-RECOIL.calm * dt); flashT -= dt; flash.visible = flashT > 0;

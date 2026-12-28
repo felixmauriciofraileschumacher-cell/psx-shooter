@@ -1,17 +1,27 @@
-// Glass in the windows of the house. The first bullet cracks a pane, the second one shatters it. Bullets always go straight through, and nobody's view is blocked.
-// hear: how far away enemies hear it, in metres [crack, shatter] (through walls 65% of that). clear: how much the dusty glass hides [middle, corners], 0 = nothing. shards: pieces that fall out of a pane of one square metre.
-const GLASS = { hear: [3, 6], clear: [0.13, 0.5], shards: 46 };
+// Glass in the windows of the house, and the light bulbs (at the bottom of the rules).
+// Windows: The first bullet cracks a pane, the second one shatters it. Bullets always go straight through, and nobody's view is blocked.
+// hear: how far away enemies hear it, in metres [crack, shatter] (through walls 65% of that). bulb: how close to its middle a bullet has to pass in metres (it is 0.05 thick), how far away enemies hear it burst, its pieces, and the seconds it flashes before it is dark. clear: how much the dusty glass hides [middle, corners], 0 = nothing. shards: pieces that fall out of a pane of one square metre.
+const GLASS = { hear: [3, 6], clear: [0.13, 0.5], shards: 46, bulb: { hit: 0.07, hear: 4, shards: 16, flash: 0.07 } };
 // [axis, position of the wall, from, to, height of the sill, at the start]. All are 1.1 metres high. js/art.js puts the frames around them
 const WINDOWS = [
   ['x', 0, 10.4, 11.4, 1, 'whole'], ['x', 0, 4.4, 5.4, 4, 'broken'], ['x', 0, 8.4, 9.8, 4, 'whole'],
   ['x', -10, 2.5, 3.7, 1, 'whole'], ['x', -10, 2.5, 3.7, 4, 'whole'], ['x', -10, 8.4, 9.6, 4, 'empty'],
   ['z', 0, -3, -2, 1, 'whole'], ['z', 12, -3.2, -2.2, 1, 'broken'], ['z', 0, -3, -2, 4, 'empty'], ['z', 12, -7.6, -6.6, 4, 'whole']];
 const panes = WINDOWS.map(([axis, at, from, to, y, start]) => ({ axis, at, from, to, y, h: 1.1, start, state: start, hit: null, dir: null }));      // state: whole, cracked, broken or empty. hit: [along, up] of the last bullet, dir: its direction
-const resetGlass = () => { for (const p of panes) { p.state = p.start; p.hit = p.dir = null; } };
+const resetGlass = () => { for (const p of panes) { p.state = p.start; p.hit = p.dir = null; } for (const b of bulbs) { b.broken = false; b.dir = null; } };
+// The light bulbs: in the house they hang on a wire below the ceiling, at the quiet gates (gate) on a bracket on the street side. One bullet breaks a bulb and its light is gone until the next mission. js/art.js makes them and adds show(strength). Other lights (street windows, burning drum) can't be shot
+const bulbs = LEVEL.lamps.map(([x, y, z, gate]) => ({ at: gate ? [x + (x < 6 ? -0.38 : 0.38), y, z] : [x, (y > 3 ? 5.8 : 2.8) - 0.42, z], gate: !!gate, broken: false, dir: null, shown: false, flash: 0, show: null }));
+function shootBulbs(o, d, far, from) {
+  for (const b of bulbs) {
+    if (b.broken) continue; const t = b.at.reduce((s, v, i) => s + (v - o[i]) * d[i], 0); if (t < 0 || t > far || Math.hypot(...b.at.map((v, i) => o[i] + d[i] * t - v)) > GLASS.bulb.hit) continue;
+    b.broken = true; b.dir = d; life.events.push({ type: 'bulb', at: b.at }); makeNoise(b.at[0], b.at[1] > 3 ? 3 : 0, b.at[2], GLASS.bulb.hear, from);
+  }
+}
 // where the noise of a window comes from: on the floor just inside it, `u` metres along the pane. Also used by map.html
 const glassSpot = (p, u) => { const n = p.axis === 'x' ? 2 : 0, s = [0, p.y - 1, 0]; s[2 - n] = p.from + u; s[n] = p.at + (p.at < -5 || p.at === 0 && p.axis === 'z' ? 0.7 : -0.7); return s; };
 // call this for every bullet, before its own noise: o = where it starts, d = its direction, far = where it stops
 function shootGlass(o, d, far, from) {
+  shootBulbs(o, d, far, from);
   for (const p of panes) {
     if (p.state !== 'whole' && p.state !== 'cracked') continue;
     const n = p.axis === 'x' ? 2 : 0, a = 2 - n, t = (p.at - o[n]) / d[n]; if (!(t > 0 && t < far)) continue;
@@ -75,13 +85,20 @@ function makeGlass(scene) {
       const vel = p.dir.map(d => d * push); vel[1] += Math.random() * 0.7 * near; vel[0] += r(0.5); vel[2] += r(0.5); drop(at, vel, all ? 0.03 + Math.random() ** 2 * 0.13 : 0.012 + Math.random() * 0.02);
     }
   }
+  function pop(b) {      // thin glass: small pieces in all directions, most of them along with the bullet
+    const r = n => (Math.random() - 0.5) * n; for (let i = 0; i < GLASS.bulb.shards; i++) { const way = [r(2), r(2), r(2)], push = Math.random() * 1.6; drop(b.at.map((v, k) => v + way[k] * 0.03), way.map((v, k) => v * 0.9 + b.dir[k] * push), 0.012 + Math.random() * 0.022); }
+  }
   function show(q) {
     const { p, shown } = q, now = p.state; q.shown = now; q.whole.visible = now === 'whole' || now === 'cracked'; q.left.visible = now === 'broken';
     if (q.whole.visible) paint(q); if (p.hit && (now === 'cracked' || now === 'broken') && shown) burst(q, now === 'broken');
   }
   function update(dt) {
-    if (views.some(q => q.shown !== q.p.state && !q.p.hit)) { falling.length = 0; heap.count = next = 0; }      // a new mission: sweep up
+    if (views.some(q => q.shown !== q.p.state && !q.p.hit) || bulbs.some(b => b.shown && !b.broken)) { falling.length = 0; heap.count = next = 0; }      // a new mission: sweep up
     for (const q of views) if (q.shown !== q.p.state) show(q);
+    for (const b of bulbs) {
+      if (b.shown !== b.broken) { b.shown = b.broken; b.flash = b.broken ? GLASS.bulb.flash : 0; b.show(b.broken ? 1.7 : 1); if (b.broken) pop(b); }
+      else if (b.flash > 0 && (b.flash -= dt) <= 0) b.show(0);
+    }
     for (let i = falling.length; i--;) {
       const s = falling[i], sp = Math.hypot(...s.v) || 1; s.time += dt; s.v[1] -= 9.8 * dt; const dir = s.v.map(v => v / sp), h = shootRay(s.at, dir, true);
       if (h.t <= sp * dt + 0.012 && h.n) {

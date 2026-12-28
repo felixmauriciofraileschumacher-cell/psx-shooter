@@ -282,14 +282,21 @@ function makeArt(scene) {
   // --- light bulbs on wires ---
   const glow = new THREE.SpriteMaterial({ map: tex.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), gateGlow = glow.clone(), gateBulb = bulb.clone(), lamps = [], gates = [], panes = [], openings = [];
   glow.defines = { NO_SNAP: '' }; gateGlow.defines = { NO_SNAP: '' };      // without this the texture warping in psx.js makes the glow invisible
-  for (let [x, y, z, gate] of LEVEL.lamps) {
-    if (gate) {      // on a bracket above a gate, hanging a little towards the street. It shines over the wall on both sides, so it needs no shadows
-      const wx = x; x += x < 6 ? -0.38 : 0.38;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), gateBulb), s = new THREE.Sprite(gateGlow), l = new THREE.PointLight(0, 0, LOOK.gateReach, 1.4); gates.push(l); m.position.set(x, y, z); s.position.set(x, y, z); s.scale.setScalar(0.8); l.position.set(x, y, z); scene.add(m, s, l); addBox({ x0: wx - 0.025, x1: wx + 0.025, y0: 2.45, y1: y + 0.16, z0: z - 0.025, z1: z + 0.025 }, 'metal'); addBox({ x0: Math.min(wx, x), x1: Math.max(wx, x), y0: y + 0.12, y1: y + 0.16, z0: z - 0.02, z1: z + 0.02 }, 'metal'); addBox({ x0: x - 0.13, x1: x + 0.13, y0: y + 0.09, y1: y + 0.12, z0: z - 0.13, z1: z + 0.13 }, 'metal'); continue;
-    }
-    const top = y > 3 ? 5.8 : 2.8, by = top - 0.42, m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), bulb), s = new THREE.Sprite(glow); m.position.set(x, by, z); s.position.set(x, by, z); s.scale.setScalar(0.7); scene.add(m, s); cable([x, by + 0.04, z], [x, top, z], 0);
-    const l = new THREE.PointLight(0, 0, LOOK.lampReach, 1.4); l.position.set(x, by - 0.1, z); scene.add(l); lamps.push(l); blocked(l);
+  // A broken bulb (see js/glass.js) leaves its dark socket with a few splinters
+  const socketMat = new THREE.MeshLambertMaterial({ color: 0x3a342c }), splinterMat = new THREE.MeshLambertMaterial({ color: 0xb4bcae, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+  function stump(x, y, z) {
+    const g = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.045, 8), socketMat), p = []; c.position.y = 0.035; for (let k = 0; k < 7; k++) { const a = k * 0.898, b = a + 0.7, low = -0.012 - (k * 37 % 5) * 0.007; p.push(Math.cos(a) * 0.021, 0.014, Math.sin(a) * 0.021, Math.cos(b) * 0.021, 0.014, Math.sin(b) * 0.021, Math.cos(a + 0.3) * 0.032, low, Math.sin(a + 0.3) * 0.032); }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.computeVertexNormals(); g.add(c, new THREE.Mesh(q, splinterMat)); g.position.set(x, y, z); g.visible = false; scene.add(g); return g;
   }
+  LEVEL.lamps.forEach(([wx, , , gate], i) => {
+    const B = bulbs[i], [x, y, z] = B.at, m = new THREE.Mesh(new THREE.SphereGeometry(gate ? 0.05 : 0.045, 14, 10), gate ? gateBulb : bulb), s = new THREE.Sprite(gate ? gateGlow : glow), size = gate ? 0.8 : 0.7, l = new THREE.PointLight(0, 0, gate ? LOOK.gateReach : LOOK.lampReach, 1.4), left = stump(x, y, z); m.position.set(x, y, z); s.position.set(x, y, z); s.scale.setScalar(size); scene.add(m, s);
+    // strength: 1 as usual, more for the flash when it bursts, 0 dark
+    B.show = strength => { l.intensity = (gate ? T.gatePower : T.lampPower) * strength; m.visible = !B.broken; left.visible = B.broken; s.visible = strength > 0; s.scale.setScalar(size * (strength > 1 ? 1.5 : 1)); };
+    if (gate) {      // on a bracket above a gate, hanging a little towards the street. It shines over the wall on both sides, so it needs no shadows
+      gates.push(l); l.position.set(x, y, z); scene.add(l); addBox({ x0: wx - 0.025, x1: wx + 0.025, y0: 2.45, y1: y + 0.16, z0: z - 0.025, z1: z + 0.025 }, 'metal'); addBox({ x0: Math.min(wx, x), x1: Math.max(wx, x), y0: y + 0.12, y1: y + 0.16, z0: z - 0.02, z1: z + 0.02 }, 'metal'); addBox({ x0: x - 0.13, x1: x + 0.13, y0: y + 0.09, y1: y + 0.12, z0: z - 0.13, z1: z + 0.13 }, 'metal'); return;
+    }
+    cable([x, y + 0.04, z], [x, y + 0.42, z], 0); l.position.set(x, y - 0.1, z); scene.add(l); lamps.push(l); blocked(l);
+  });
   function blocked(l) {      // walls, floors, doors and people stop the light
     l.castShadow = true; l.shadow.mapSize.setScalar(LIGHT ? LIGHT.lamp : 512); l.shadow.camera.near = 0.06; l.shadow.bias = LIGHT ? -0.003 : -0.0015; l.shadow.normalBias = LIGHT ? 0.03 : 0.01; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true;
   }
@@ -300,7 +307,7 @@ function makeArt(scene) {
   const seen = shaded.map(() => ({ key: '', until: 0 })); let turn = 0;
   function refreshLamps(time) {
     const doors = LEVEL.doors.map(d => d.swing.toFixed(2)).join();
-    shaded.forEach((l, i) => { const p = l.position, key = doors + targets.filter(t => Math.hypot(t.x - p.x, t.y + 1 - p.y, t.z - p.z) < LOOK.lampReach + 0.5).map(t => `${t.x.toFixed(2)},${t.z.toFixed(2)},${(t.rot || 0).toFixed(1)},${!!t.down}`).join(); if (key !== seen[i].key) { seen[i].key = key; seen[i].until = time + 2.5; } });
+    shaded.forEach((l, i) => { if (!l.intensity) { seen[i].key = ''; seen[i].until = 0; return; } const p = l.position, key = doors + targets.filter(t => Math.hypot(t.x - p.x, t.y + 1 - p.y, t.z - p.z) < LOOK.lampReach + 0.5).map(t => `${t.x.toFixed(2)},${t.z.toFixed(2)},${(t.rot || 0).toFixed(1)},${!!t.down}`).join(); if (key !== seen[i].key) { seen[i].key = key; seen[i].until = time + 2.5; } });
     for (let k = 1; k <= shaded.length; k++) { const i = (turn + k) % shaded.length; if (time < seen[i].until) { shaded[i].shadow.needsUpdate = true; turn = i; break; } }
   }
   // --- sky, sun and haze ---
@@ -316,7 +323,7 @@ function makeArt(scene) {
     T = TIMES[name]; const lit = (l, colour, power) => { l.color.set(colour); l.intensity = power; };
     scene.fog.color.set(T.fog); scene.fog.near = T.fogNear; scene.fog.far = T.fogFar; scene.background.set(T.fog); dome.material.map = tex[T.picture]; dome.material.color.setScalar(T.skyLight); lid.material.color.set(T.top).multiplyScalar(T.skyLight);
     air.color.set(T.sky); air.groundColor.set(T.bounce); air.intensity = T.ambient; lit(sun, T.sun, T.sunPower); sun.position.set(...T.sunFrom.map((v, i) => v * 2.1 + [6, 0, -3.5][i])); sun.shadow.needsUpdate = true; if (shadows) shadows.again(); new THREE.Vector3(...T.sunFrom).normalize().toArray(toSun);
-    for (const l of lamps) lit(l, T.lamp, T.lampPower); for (const l of gates) lit(l, T.lamp, T.gatePower); for (const l of panes) lit(l, T.window, T.windowPower); for (const [l, k] of openings) lit(l, T.dusk, T.duskPower * k);
+    for (const l of lamps) lit(l, T.lamp, T.lampPower); for (const l of gates) lit(l, T.lamp, T.gatePower); for (const b of bulbs) if (b.broken) b.show(0); for (const l of panes) lit(l, T.window, T.windowPower); for (const [l, k] of openings) lit(l, T.dusk, T.duskPower * k);
     mat('window').color.set(T.pane); glow.opacity = T.halo[0]; gateGlow.opacity = T.halo[1]; gateBulb.color.set(T.gatePower ? 0xffe2a8 : 0x8a8470);
   }
   setTime('night');
