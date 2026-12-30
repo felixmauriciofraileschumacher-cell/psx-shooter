@@ -1,8 +1,9 @@
 // Your soldier as a whole person, for the start screen, the model viewer and a view from behind later. While you play, soldier.js shows only trunk and legs, with the feet set back so you see them when you look down.
 // Both have the same skin, made here in shapeWhole, and the same skeleton of hips, chest and legs. The gloves come from hand.js. The four-tube night vision goggles are down and on, or folded up at the hinge on the helmet: `fold`.
 // cell: how fine the gloves are, in metres; those of the first-person view use 0.0042, which is four times as many triangles
+// reach: how far forward the left hand can hold a rifle, on the rifle's own z axis, in metres (the magazine ends at about -0.08)
 // arm: shoulder joint [to the side, above the hips, forward], upper and fore: metres. head: base of the skull above the hips. out and bend: how the arms are held while the skin is modelled, in radians
-const WHOLE = { arm: [0.186, 0.432, -0.008], upper: 0.295, fore: 0.265, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null, cell: 0.0082,
+const WHOLE = { arm: [0.186, 0.432, -0.008], upper: 0.295, fore: 0.265, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null, cell: 0.0082, reach: -0.165,
   relaxed: { fingers: [[-26, -16, -8], [-22, -14, -8], [-18, -12, -8], [-14, -10, -6]], thumb: [-6, 4, 6], along: [0.7, 0.06, -0.72] } };
 // The skeleton goes on where the one in soldier.js ends: 14 head, then for each arm: half shoulder, upper arm, half elbow, forearm (k: 0 = right, 1 = left), 23 goggles
 const WHOLE_HEAD = 14, WHOLE_ARM = k => 15 + k * 4, WHOLE_GOGGLES = 23;
@@ -64,9 +65,9 @@ function makeWholeSoldier(scene, material) {
     Crouching() { hips.position.set(0, 0.505, 0.1); hips.rotation.set(-0.16, -0.2, 0, 'YXZ'); leg(legs[0], 0.15, 0.1275, 0.31, -0.08, -1.25); leg(legs[1], -0.16, 0, -0.26, 0.12); chest.rotation.set(-0.12, -0.3, 0, 'YXZ'); head.rotation.set(0.25, 0.45, 0, 'YXZ'); hold([0.14, 0.4, -0.13], [-0.1, 0.72, 0]); },
     'Arms out'() { hips.position.set(0, H - 0.004, 0); hips.rotation.set(0, 0, 0); for (const l of legs) leg(l, l.s * 0.12, 0, 0, -l.s * 0.1); chest.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); for (const a of arms) arm(a, V(a.s * 0.71, 0.4, -0.03), V(0, -0.3, 1)); },
   };
-  // stock: where its end meets the shoulder, turn: [muzzle up, to the left, roll], both seen from the chest. The left shoulder comes forward, and the hand holds the handguard a bit further back than in the game, or the arm would be too short
+  // stock: where its end meets the shoulder, turn: [muzzle up, to the left, roll], both seen from the chest. The left shoulder comes forward, and the hand holds the handguard where it does in the game, but never further forward than WHOLE.reach, or the arm would be too short
   function hold(stock, turn) {
-    if (!rifle) return; const { r, group } = rifle; group.rotation.set(turn[0], turn[1], turn[2], 'YXZ'); group.position.set(...stock).sub(V(0, -0.085, 0.33).applyEuler(group.rotation)); group.updateMatrix(); r.left.position.z = 0.11; arms[1].up.position.copy(arms[1].home).add(V(0.02, 0, -0.05)); const from = (g, p) => { g.updateMatrix(); return p.applyMatrix4(g.matrix).applyMatrix4(group.matrix); };
+    if (!rifle) return; const { r, group } = rifle; group.rotation.set(turn[0], turn[1], turn[2], 'YXZ'); group.position.set(...stock).sub(V(0, -0.085, 0.33).applyEuler(group.rotation)); group.updateMatrix(); r.left.position.z = Math.max(0, WHOLE.reach - r.grip.z); arms[1].up.position.copy(arms[1].home).add(V(0.02, 0, -0.05)); const from = (g, p) => { g.updateMatrix(); return p.applyMatrix4(g.matrix).applyMatrix4(group.matrix); };
     arm(arms[0], from(r.right, RIFLE_RIGHT.bones().wrist), V(0.75, -1, 0.1)); arm(arms[1], from(r.left, r.joints.wrist.clone().add(r.grip)), V(-0.6, -1, 0));
   }
   function pose(name) { const armed = !!rifle && (name === 'Rifle ready' || name === 'Crouching'); if (rifle) rifle.group.visible = armed; for (const a of arms) { a.glove.visible = !armed; a.up.position.copy(a.home); } POSES[name](); }
