@@ -41,14 +41,14 @@ else {
   const amb = $('amb'); try { amb.value = localStorage.getItem('ambience') ?? 4; } catch { /* storage off */ }
   const setAmb = () => { $('ambval').textContent = amb.value; arms.setAmbience(amb.value / 5); }; setAmb();
   amb.oninput = () => { setAmb(); try { localStorage.setItem('ambience', amb.value); } catch { /* storage off */ } };
-  // --- field of view (up and down, in degrees) and mute ---
+  // --- field of view (up and down, in degrees) and audio. Off mutes everything; saved under the old name: mute = 1 ---
   const fovBar = $('fov'); try { fovBar.value = localStorage.getItem('fov') || 90; } catch { /* storage off */ }
   const showFov = () => $('fovval').textContent = fovBar.value; showFov();
   fovBar.oninput = () => { showFov(); try { localStorage.setItem('fov', fovBar.value); } catch { /* storage off */ } };
-  const mute = $('mute'); try { mute.checked = localStorage.getItem('mute') === '1'; } catch { /* storage off */ }
-  arms.setMute(mute.checked); mute.onchange = () => { arms.setMute(mute.checked); try { localStorage.setItem('mute', mute.checked ? '1' : '0'); } catch { /* storage off */ } };
+  const audio = $('audio'); try { audio.checked = localStorage.getItem('mute') !== '1'; } catch { /* storage off */ }
+  arms.setMute(!audio.checked); audio.onchange = () => { arms.setMute(!audio.checked); try { localStorage.setItem('mute', audio.checked ? '0' : '1'); } catch { /* storage off */ } };
   document.addEventListener('visibilitychange', () => arms.sleep(document.hidden));
-  addEventListener('storage', e => { if (e.key === 'mute') { mute.checked = e.newValue === '1'; arms.setMute(mute.checked); } });      // mute also reaches the game in other windows
+  addEventListener('storage', e => { if (e.key === 'mute') { audio.checked = e.newValue !== '1'; arms.setMute(!audio.checked); } });      // mute also reaches the game in other windows
   const cross = $('cross'); try { cross.checked = localStorage.getItem('crosshair') === '1'; } catch { /* storage off */ }
   cross.onchange = () => { try { localStorage.setItem('crosshair', cross.checked ? '1' : '0'); } catch { /* storage off */ } };
   const foes = $('foes'); try { foes.checked = localStorage.getItem('enemyCount') !== '0'; } catch { /* storage off */ }
