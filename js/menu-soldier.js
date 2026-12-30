@@ -2,7 +2,7 @@
 // turn: seconds for one full turn. down: how far the camera looks down, in degrees. foot: lowest height you see, in metres (0.5 = knee), head: highest (the helmet ends at 1.84; more moves the soldier down). wide: metres that must fit sideways
 // greys: the two shades of the dots, dark and light. light: brightness of the lamps; lower means more black and fewer light dots. contrast: 1 = as lit, higher = darker shadows and lighter highlights; the brightness `keep` stays as it is. glow: strength of the soft light around bright parts, like the glow of the menu text
 // middle: the point they turn around lies this far from the body towards the muzzle, or the rifle would not fit
-const MODEL = { turn: 144, down: 12, foot: 0.72, head: 2.12, wide: 1.4, middle: 0.15, fps: 30, greys: [0.32, 0.78], light: 0.47, contrast: 1.7, keep: 0.36, glow: 0.2 };
+const MODEL = { turn: 144, down: 12, foot: 0.72, head: 2.12, wide: 1.4, middle: 0.15, fps: 30, greys: [0.26, 0.82], light: 0.55, contrast: 4, keep: 0.28, glow: 0.2 };
 // how light each texture is drawn, and how much of its pattern stays visible. The black parts are lighter than in the game, or they would vanish on a black background
 const TONES = { ownCamo: [0.44, 0.3], carrier: [0.3, 0.3], glove: [0.5, 0.2], gloveDark: [0.3, 0.2], bootTan: [0.4, 0.2], balaclava: [0.13, 0.1], gunBlack: [0.4, 0.1], gunDark: [0.34, 0.1], gunSteel: [0.5, 0.2], nvLens: [1, 0.6], ownFace: [0.6, 0.8] };
 
