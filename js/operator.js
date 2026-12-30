@@ -69,9 +69,10 @@ function makeWholeSoldier(scene, material) {
 }
 
 // The goggles, seen from the base of the skull with the face looking to +z. On each side two tubes share one housing: the inner one looks ahead, the outer one to the side, and the housing looks in between.
+// Whole goggles: about 23 cm wide and 13 long; the real ones (GPNVG-18) are listed as 21.6 x 14.3 cm. long: length of the inner and the outer tube.
 // at: where the inner tube starts, in front of the eye. apart: from there to the start of the outer one. turn: angle between each tube and its housing, in radians
-const PNVG = { at: [0.0315, 0.147, 0.118], apart: 0.0335, turn: 0.26 };
-const PODS = [-1, 1].map(s => { const { at: [x, y, z], apart, turn: t } = PNVG, V = (...a) => new THREE.Vector3(...a), from = V(s * x, y, z), side = V(s * Math.cos(t), 0, -Math.sin(t)); return { s, side, dir: V(s * Math.sin(t), 0, Math.cos(t)), mid: from.clone().addScaledVector(side, apart / 2), tubes: [{ from, dir: V(0, 0, 1) }, { from: from.clone().addScaledVector(side, apart), dir: V(s * Math.sin(2 * t), 0, Math.cos(2 * t)) }] }; });
+const PNVG = { at: [0.0275, 0.147, 0.118], apart: 0.028, turn: 0.2, long: [0.128, 0.118] };
+const PODS = [-1, 1].map(s => { const { at: [x, y, z], apart, turn: t } = PNVG, V = (...a) => new THREE.Vector3(...a), from = V(s * x, y, z), side = V(s * Math.cos(t), 0, -Math.sin(t)); return { s, side, dir: V(s * Math.sin(t), 0, Math.cos(t)), mid: from.clone().addScaledVector(side, apart / 2), tubes: [{ from, dir: V(0, 0, 1), long: PNVG.long[0] }, { from: from.clone().addScaledVector(side, apart), dir: V(s * Math.sin(2 * t), 0, Math.cos(2 * t)), long: PNVG.long[1] }] }; });
 
 // The whole body, built like a PS2 character: the budget goes into the outline of the body, the equipment is flat-sided with hard edges, and small things are left to the textures.
 // Its proportions are the averages of 4,082 male US soldiers (ANSUR II, 2012), scaled to 1.77 m without boots, plus 1 to 2 cm of cloth: shoulders 51 cm wide, hips 35, chest 29 x 26, waist 33 x 24, crotch at 85 cm, middle of the knee at 49; around the neck 40 cm, upper arm 36, forearm 31, thigh 63, calf 40, ankle 23
@@ -183,31 +184,32 @@ function shapeWhole() {
     net('balaclava', 28, 4, (u, v, i, j) => { const a = turned(u), q = Math.abs(a), rim = !j, y0 = EYES + open(q), y = y0 + (0.222 - y0) * Math.max(0, j - 1) / 3; return { p: knit(a, y, rim ? edge(q) : 0.0045), uv: [u * 0.5, y], s: rim ? 0.6 : 0.95 }; }); }
   tool.W = () => [[HEAD, 1]];
 
-  // --- helmet: cut high above the ears, lower at the back of the head ---
-  const TOP = 0.3, edge = a => { const q = Math.abs(a); return 0.193 - 0.012 * ease((q - 0.5) / 0.5) - 0.082 * ease((q - 1.85) / 0.55); };
-  const shell = (a, y, off = 0) => { const r = y < 0.205 ? 1 - 0.05 * clamp((0.205 - y) / 0.1) : Math.max(0, 1 - ((y - 0.205) / (TOP - 0.205)) ** 2.35) ** 0.47; return V(pow(Math.sin(a), 0.92) * (0.099 * r + off), y + (y > 0.27 ? off * 0.6 : 0), pow(Math.cos(a), 0.92) * (0.122 * r + off) - 0.004); };
-  net(cloth, 28, 10, (u, v, i, j) => { const a = (u - 0.5) * TAU, e = edge(a), k = Math.max(0, j - 1) / 9, y = e + (TOP - e) * Math.sin(k * Math.PI / 2); return { p: shell(a, y, j ? 0 : -0.014), uv: [u * 0.62, y * 1.25], s: j ? 0.95 + 0.12 * k : 0.4 }; }, { cap1: 1.05 });
+  // --- helmet: about 24 x 28 cm, down to the eyebrows in front, cut high above the ears, lower at the back of the head ---
+  const TOP = 0.302, edge = a => { const q = Math.abs(a); return 0.177 + 0.007 * ease((q - 0.6) / 0.5) - 0.074 * ease((q - 1.9) / 0.5); };
+  const shell = (a, y, off = 0) => { const r = y < 0.2 ? 1 - 0.04 * clamp((0.2 - y) / 0.1) : Math.max(0, 1 - ((y - 0.2) / (TOP - 0.2)) ** 2.3) ** 0.5; return V(pow(Math.sin(a), 0.94) * (0.118 * r + off), y + (y > 0.27 ? off * 0.6 : 0), pow(Math.cos(a), 0.94) * (0.138 * r + off) - 0.006); };
+  net(cloth, 28, 10, (u, v, i, j) => { const a = (u - 0.5) * TAU, e = edge(a), k = Math.max(0, j - 1) / 9, y = e + (TOP - e) * Math.sin(k * Math.PI / 2); return { p: shell(a, y, j ? 0 : -0.026), uv: [u * 0.72, y * 1.25], s: j ? 0.95 + 0.12 * k : 0.35 }; }, { cap1: 1.05 });
   both(s => {
-    strap(black, [0.78, 1.15, 1.6, 2.05].map(a => shell(s * a, 0.207 - 0.008 * ease((a - 1.6) / 0.4), 0.003)), 0.0115, 0.0045, 1.25, Y);      // rail
-    const cup = V(s * 0.072, 0.128, -0.01), way = V(s, 0.06, 0), oval = (q, h, d) => [[-0.5, -1], [0.5, -1], [1, -0.5], [1, 0.5], [0.5, 1], [-0.5, 1], [-1, 0.5], [-1, -0.5]].map(([z, y]) => cup.clone().addScaledVector(way, q).add(V(0, y * h, z * d)));
-    facet(dark, [oval(0, 0.041, 0.033), oval(0.016, 0.041, 0.033)], { shade: 1.25 }); facet(gear, [oval(0.016, 0.039, 0.031), oval(0.034, 0.037, 0.029), oval(0.041, 0.026, 0.019)], { shade: 1.05 }); strap(black, [V(s * 0.112, 0.15, -0.026), V(s * 0.107, 0.2, -0.024)], 0.0065, 0.0035, 1.35, Z);      // headset cup on its arm
-    strap(black, [V(s * 0.09, 0.188, 0.046), V(s * 0.0765, 0.11, 0.05), V(s * 0.067, 0.062, 0.052), V(s * 0.05, 0.034, 0.064), V(0, 0.0165, 0.088)], 0.0075, 0.0022, 1.15, Z);      // chin strap
+    facet(gear, [[0.86, 0.008], [1.1, 0.019], [1.75, 0.0215], [2.1, 0.013]].map(([a, h]) => { const y = 0.2065 - 0.006 * ease((a - 1.6) / 0.5); return [shell(s * a, y - h, -0.002), shell(s * a, y - h, 0.006), shell(s * a, y + h * 0.6, 0.0065), shell(s * a, y + h, -0.002)]; }), { shade: 0.95 });      // rail
+    const cup = V(s * 0.075, 0.128, -0.012), way = V(s, 0.05, 0), oval = (q, h, d) => [[-0.5, -1], [0.5, -1], [1, -0.5], [1, 0.5], [0.5, 1], [-0.5, 1], [-1, 0.5], [-1, -0.5]].map(([z, y]) => cup.clone().addScaledVector(way, q).add(V(0, y * h, z * d)));
+    facet(dark, [oval(0, 0.045, 0.036), oval(0.018, 0.045, 0.036)], { shade: 1.25 }); facet(gear, [oval(0.018, 0.043, 0.034), oval(0.038, 0.041, 0.032), oval(0.045, 0.029, 0.021)], { shade: 1.05 }); strap(black, [V(s * 0.12, 0.146, -0.03), V(s * 0.125, 0.194, -0.03)], 0.0075, 0.0035, 1.35, Z);      // headset cup on its arm
+    strap(black, [V(s * 0.093, 0.186, 0.04), V(s * 0.0795, 0.11, 0.046), V(s * 0.068, 0.062, 0.052), V(s * 0.05, 0.034, 0.064), V(0, 0.0165, 0.088)], 0.0085, 0.0022, 1.15, Z);      // chin strap
   });
-  strap(dark, [V(0.108, 0.108, 0.012), V(0.098, 0.084, 0.06), V(0.066, 0.072, 0.1), V(0.034, 0.071, 0.122)], 0.0026, 0.0024, 1.3, Y); block(dark, 0.03, 0.071, 0.123, 0.0115, 0.008, 0.0065, 0.35, { shade: 1.1 });      // microphone, on the left
+  strap(dark, [V(0.113, 0.106, 0.012), V(0.1, 0.084, 0.06), V(0.066, 0.072, 0.1), V(0.034, 0.071, 0.122)], 0.0026, 0.0024, 1.3, Y); block(dark, 0.03, 0.071, 0.123, 0.0115, 0.008, 0.0065, 0.35, { shade: 1.1 });      // microphone, on the left
 
-  // --- night vision goggles: mount, bridge, and on each side one housing around both tubes, with smooth tubes in front ---
-  block(black, 0, 0.234, 0.1165, 0.021, 0.026, 0.0075, 0, { shade: 1.25, cut: 0.004 }); strap(black, [V(0, 0.242, 0.126), V(0, 0.232, 0.148), V(0, 0.212, 0.156), V(0, 0.19, 0.15)], 0.0145, 0.0055, 1.35); block(black, 0, 0.183, 0.149, 0.0145, 0.0125, 0.0125, 0, { shade: 1.45, cut: 0.003 });
-  { const z = x => 0.146 - 0.27 * Math.max(0, Math.abs(x) - 0.03); strap(black, [-0.069, -0.03, 0.03, 0.069].map(x => V(x, 0.1735, z(x))), 0.0118, 0.0058, 1.3, Z); }
+  // --- night vision goggles, hung up as in the user's pictures: a wide plate on the front of the helmet, a hinge, a flat arm straight forward, a block down from it, and a long bar on top of both housings ---
+  facet(black, [[0.198, 0.05], [0.226, 0.047], [0.25, 0.026], [0.277, 0.013]].map(([y, w]) => { const at = (x, off) => { const p = shell(Math.asin(clamp(x / 0.13, -1, 1)), y, off); p.x = x; return p; }; return [at(-w, -0.006), at(-w * 0.8, 0.0065), at(w * 0.8, 0.0065), at(w, -0.006)]; }), { shade: j => [1.2, 1.35, 1.5][j] ?? 1.1 });
+  block(black, 0, 0.23, 0.143, 0.0215, 0.0155, 0.0115, 0, { shade: 1.5, cut: 0.006 }); block(black, 0, 0.2225, 0.1905, 0.0135, 0.003, 0.0405, 0, { shade: 1.4, cut: 0.004 }); block(black, 0, 0.2265, 0.2075, 0.018, 0.0065, 0.0145, 0, { shade: 1.6, cut: 0.004 }); block(black, 0, 0.2, 0.203, 0.0165, 0.0195, 0.0125, 0, { shade: 1.4, cut: 0.004 });
+  both(s => facet(black, [[0.006, 0.187, 0.013], [0.05, 0.185, 0.0125], [0.089, 0.178, 0.0105]].map(([x, z, d]) => [[0.1685, -d], [0.1685, d], [0.1775, d], [0.1815, d * 0.4], [0.1815, -d]].map(([y, q]) => V(s * x, y, z + q))), { shade: 1.4 }));
   for (const { s, side, dir, mid, tubes } of PODS) {
     const T = Math.tan(PNVG.turn), hull = (t, r) => { const c = PNVG.apart / 2 + t * T; return [1, -1].flatMap(q => [-2, -1, 0, 1, 2].map(i => { const a = i * Math.PI / 4 * q; return mid.clone().addScaledVector(dir, t).addScaledVector(side, q * (c + Math.cos(a) * r)).add(V(0, Math.sin(a) * r, 0)); })); };
-    facet(black, [hull(0, 0.0165), hull(0.003, 0.0188), hull(0.034, 0.0188), hull(0.041, 0.0172)], { shade: j => [1, 1.25, 1.45][j] ?? 0.95 });
+    facet(black, [hull(0, 0.0185), hull(0.004, 0.0208), hull(0.066, 0.0208), hull(0.076, 0.0185)], { shade: j => [1, 1.25, 1.45][j] ?? 0.95 });
     for (const t of tubes) {
-      tube(dark, t.from, dir, [[0.001, 0.016], [-0.0045, 0.0155], [-0.0045, 0.0128], [0, 0.0126]], 10, { cap0: false, cap1: false, shade: j => [1.2, 1.4, 0.6][j] });      // eyepiece
-      tube(black, t.from, t.dir, [[0.034, 0.0166], [0.071, 0.0166], [0.071, 0.0132], [0.066, 0.0128]], 12, { cap0: false, cap1: false, shade: j => [1.45, 1.8, 0.6][j] });
-      const x = Y.clone().cross(t.dir); net('nvLens', 12, 2, (u, v, i, j) => { const a = u * TAU, k = 1 - j / 2, R = 0.0131 * k; return { p: t.from.clone().addScaledVector(t.dir, 0.0668 + 0.0025 * (1 - k * k)).addScaledVector(x, Math.cos(a) * R).add(V(0, Math.sin(a) * R, 0)), uv: [0.5 - Math.cos(a) * k * 0.33, 0.5 + Math.sin(a) * k * 0.33], s: 1.25 }; });      // glass
+      tube(dark, t.from, dir, [[0.001, 0.0175], [-0.0045, 0.017], [-0.0045, 0.014], [0, 0.0138]], 10, { cap0: false, cap1: false, shade: j => [1.2, 1.4, 0.6][j] });      // eyepiece
+      tube(black, t.from, t.dir, [[0.06, 0.0196], [t.long, 0.0196], [t.long, 0.0158], [t.long - 0.006, 0.0152]], 12, { cap0: false, cap1: false, shade: j => [1.45, 1.8, 0.6][j] });
+      const x = Y.clone().cross(t.dir); net('nvLens', 12, 2, (u, v, i, j) => { const a = u * TAU, k = 1 - j / 2, R = 0.0155 * k; return { p: t.from.clone().addScaledVector(t.dir, t.long - 0.0052 + 0.0025 * (1 - k * k)).addScaledVector(x, Math.cos(a) * R).add(V(0, Math.sin(a) * R, 0)), uv: [0.5 - Math.cos(a) * k * 0.33, 0.5 + Math.sin(a) * k * 0.33], s: 1.25 }; });      // glass
     }
   }
-  block(gear, 0, 0.198, -0.134, 0.036, 0.033, 0.013, Math.PI, { shade: 1, top: 0.92 }); block(dark, 0, TOP + 0.002, -0.03, 0.013, 0.006, 0.022, 0, { shade: 1.5, cut: 0.004 });      // battery pack at the back, marker light on top
+  block(gear, 0, 0.198, -0.152, 0.038, 0.034, 0.013, Math.PI, { shade: 1, top: 0.92 }); block(dark, 0, TOP + 0.002, -0.03, 0.013, 0.006, 0.022, 0, { shade: 1.5, cut: 0.004 });      // battery pack at the back, marker light on top
 
   return finish().map(o => { for (const k of ['position', 'normal']) { const A = o.geometry.attributes[k]; for (let i = 0; i < A.count; i++) { A.setX(i, -A.getX(i)); A.setZ(i, -A.getZ(i)); } } o.geometry.boundingSphere.center.z *= -1; return o; });
 }
