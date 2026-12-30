@@ -1,17 +1,19 @@
 // The soldier next to the pause menu: your own full body (js/operator.js) with the KS-1, turning slowly, drawn as fine dots in two greys on black. Only on windows wider than 1280 px; built the first time you pause there.
 // turn: seconds for one full turn. down: how far the camera looks down, in degrees. foot: lowest height you see, in metres (0.5 = knee), head: highest (the helmet ends at 1.84; more moves the soldier down). wide: metres that must fit sideways
-// greys: the two shades of the dots, dark and light. light: brightness of the lamps; lower means more black and fewer light dots. glow: strength of the soft light around bright parts, like the glow of the menu text
+// greys: the two shades of the dots, dark and light. light: brightness of the lamps; lower means more black and fewer light dots. contrast: 1 = as lit, higher = darker shadows and lighter highlights; the brightness `keep` stays as it is. glow: strength of the soft light around bright parts, like the glow of the menu text
 // middle: the point they turn around lies this far from the body towards the muzzle, or the rifle would not fit
-const MODEL = { turn: 144, down: 12, foot: 0.72, head: 2.12, wide: 1.4, middle: 0.15, fps: 30, greys: [0.32, 0.78], light: 0.6, glow: 0.2 };
+const MODEL = { turn: 144, down: 12, foot: 0.72, head: 2.12, wide: 1.4, middle: 0.15, fps: 30, greys: [0.32, 0.78], light: 0.47, contrast: 1.7, keep: 0.36, glow: 0.2 };
 // how light each texture is drawn, and how much of its pattern stays visible. The black parts are lighter than in the game, or they would vanish on a black background
-const TONES = { ownCamo: [0.44, 0.3], carrier: [0.3, 0.3], glove: [0.5, 0.2], gloveDark: [0.3, 0.2], bootTan: [0.4, 0.2], balaclava: [0.13, 0.1], gunBlack: [0.4, 0.1], gunDark: [0.34, 0.1], gunSteel: [0.5, 0.2], nvLens: [1, 0.6] };
+const TONES = { ownCamo: [0.44, 0.3], carrier: [0.3, 0.3], glove: [0.5, 0.2], gloveDark: [0.3, 0.2], bootTan: [0.4, 0.2], balaclava: [0.13, 0.1], gunBlack: [0.4, 0.1], gunDark: [0.34, 0.1], gunSteel: [0.5, 0.2], nvLens: [1, 0.6], ownFace: [0.6, 0.8] };
 
 function makeMenuSoldier(canvas, textures) {
-  const wideEnough = matchMedia('(min-width:1281px)'), calm = matchMedia('(prefers-reduced-motion: reduce)'); let shown = false, running = false, made3d = null, last = 0, angle = -0.5;
+  const wideEnough = matchMedia('(min-width:1281px)'), calm = matchMedia('(prefers-reduced-motion: reduce)'); // folded: 0 = goggles in front of the eyes, 1 = folded up on the helmet. They follow the night vision switch of the game (js/night.js)
+  let folded = -1; const wear = step => { const to = night.on ? 0 : 1; if (folded === to) return; folded = folded < 0 || step >= 1 ? to : folded < to ? Math.min(to, folded + step) : Math.max(to, folded - step); made3d.fold(folded * folded * (3 - 2 * folded)); };
+  let shown = false, running = false, made3d = null, last = 0, angle = -0.5;
   function build() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power' });
   renderer.debug.checkShaderErrors = false; renderer.setPixelRatio(1); renderer.outputEncoding = THREE.LinearEncoding; renderer.setClearColor(0, 1);
-  const tex = ownCamo({ ...textures }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, 1, 0.5, 20), made = {};
+  const tex = ownCamo({ ...textures, ownFace: textures.foeFace2 }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, 1, 0.5, 20), made = {};
   // average brightness of a texture, so every texture can be set to the tone in TONES
   const mean = t => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 16; g.drawImage(t.image, 0, 0, 16, 16); const d = g.getImageData(0, 0, 16, 16).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; return Math.max(0.02, s / 256 / 255); };
   // light from the upper left, a weak one from the front, and one from behind that draws the edges
@@ -39,13 +41,13 @@ function makeMenuSoldier(canvas, textures) {
   rifle.setSight('xps'); soldier.give(rifle, held); soldier.pose('Rifle ready'); { const way = new THREE.Vector3(-0.416, 0, 0.712).normalize(); body.position.addScaledVector(way, -MODEL.middle); }      // way: where the muzzle points
   body.traverse(o => { if (!o.isMesh || o.material.isShaderMaterial) return; if (o.userData.glass || o.material.transparent) { o.visible = false; return; } const c = o.material.color; o.material = o.geometry.attributes.color ? material(o.material.name) : new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(c ? 0.1 + 0.8 * (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) : 0.2) }); });
   // second pass: one brightness per cell of the grid, compared with a fixed pattern
-  const small = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), flat = new THREE.Scene(), eye2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), dots = new THREE.ShaderMaterial({ depthTest: false, uniforms: { pic: { value: small.texture }, cell: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, greys: { value: new THREE.Vector2(...MODEL.greys) }, glow: { value: MODEL.glow }, light: { value: MODEL.light } },
+  const small = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), flat = new THREE.Scene(), eye2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), dots = new THREE.ShaderMaterial({ depthTest: false, uniforms: { pic: { value: small.texture }, cell: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, greys: { value: new THREE.Vector2(...MODEL.greys) }, glow: { value: MODEL.glow }, light: { value: MODEL.light }, contrast: { value: MODEL.contrast }, keep: { value: MODEL.keep } },
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D pic; uniform vec2 cell, size; uniform vec2 greys; uniform float glow, light;
+    fragmentShader: `uniform sampler2D pic; uniform vec2 cell, size; uniform vec2 greys; uniform float glow, light, contrast, keep;
       float two(vec2 p) { p = mod(floor(p), 2.0); return p.x * 2.0 + p.y * 3.0 - p.x * p.y * 4.0; }      // 0 2 / 3 1
       float four(vec2 p) { return (two(p) * 4.0 + two(p / 2.0) + 0.5) / 16.0; }
       void main() { vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y), id = floor(px / cell); float v = texture2D(pic, vec2((id.x + 0.5) * cell.x / size.x, 1.0 - (id.y + 0.5) * cell.y / size.y)).r, on;
-        v = clamp(v * light, 0.0, 1.0);
+        v = clamp(keep * pow(max(v, 0.0) * light / keep, contrast), 0.0, 1.0);
         // between two neighbouring shades the pattern decides which one a dot gets
         float t = four(id); on = v < greys.x ? greys.x * step(t, v / greys.x * 1.02 - 0.03) : mix(greys.x, greys.y, step(t, (v - greys.x) / (greys.y - greys.x)));
         float soft = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; vec2 w = vec2(cos(a), sin(a)) * cell / size, o = vec2(cos(a + 0.39), sin(a + 0.39)) * cell / size, m = gl_FragCoord.xy / size; soft += min(1.0, texture2D(pic, m + w * 4.0).r) * 0.08 + min(1.0, texture2D(pic, m + o * 9.0).r) * 0.045; }
@@ -57,16 +59,16 @@ function makeMenuSoldier(canvas, textures) {
     const tall = Math.max(MODEL.head - MODEL.foot, MODEL.wide * H / W), far = 5, a = MODEL.down * Math.PI / 180; camera.aspect = W / H; camera.fov = 2 * Math.atan(tall / 2 / far) * 180 / Math.PI; const y = MODEL.head - tall / 2; camera.position.set(0, y + Math.sin(a) * far, Math.cos(a) * far); camera.lookAt(0, y, 0); camera.updateProjectionMatrix();
   }
   function draw() { turn.rotation.y = angle; renderer.setRenderTarget(small); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(flat, eye2); }
-  return { size, draw };
+  return { size, draw, fold: soldier.fold };
   }
   function loop(t) {
     if (!shown || !wideEnough.matches || !made3d) { running = false; return; } requestAnimationFrame(loop); if (t - last < 1000 / MODEL.fps - 4) return;
-    if (!calm.matches) angle += Math.max(0, Math.min(0.1, (t - last) / 1000)) * 2 * Math.PI / MODEL.turn; last = t; made3d.draw();
+    if (!calm.matches) angle += Math.max(0, Math.min(0.1, (t - last) / 1000)) * 2 * Math.PI / MODEL.turn; wear((t - last) / 400); last = t; made3d.draw();
   }
   function start() {
     if (!shown || !wideEnough.matches || made3d === false) return;
     if (!made3d) { try { made3d = build(); } catch (e) { made3d = false; canvas.hidden = true; console.warn('The soldier next to the menu could not be drawn', e); return; } }
-    made3d.size(); made3d.draw(); canvas.classList.add('ready'); if (!running) { running = true; requestAnimationFrame(loop); }
+    wear(1); made3d.size(); made3d.draw(); canvas.classList.add('ready'); if (!running) { running = true; requestAnimationFrame(loop); }
   }
   addEventListener('resize', start);
   // the menu appears first, the soldier a moment later
