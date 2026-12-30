@@ -173,7 +173,7 @@ function shapeWhole() {
 
   // --- head: a strip of face, and a black balaclava that follows the jaw and the neck into the collar. One small opening for both eyes ---
   const { turned, skullAt } = headForm(tool), hy = H + WHOLE.head; tool.T = new THREE.Matrix4().makeTranslation(0, hy, 0); tool.W = () => [[HEAD, 1]];
-  { const ys = [0.127, 0.139, 0.1475, 0.156, 0.17]; net('foeFace0', 20, ys.length - 1, (u, v, i, j) => { const { p, s } = skullAt(turned(u), ys[j]); return { p, s: s * 0.72, uv: [u, ys[j] / 0.268] }; }); }
+  { const ys = [0.127, 0.139, 0.1475, 0.156, 0.17]; net('ownFace', 20, ys.length - 1, (u, v, i, j) => { const { p, s } = skullAt(turned(u), ys[j]); return { p, s: s * 0.9, uv: [u, ys[j] / 0.268] }; }); }
   tool.W = p => { const k = ease((p.y - hy + 0.035) / 0.07); return [[CHEST, 1 - k], [HEAD, k]]; };
   { const EYES = 0.1475, open = q => 0.0118 * Math.sqrt(Math.max(0, 1 - (q / 0.74) ** 4)), edge = q => 0.0042 - 0.008 * ease(open(q) / 0.006), knit = (a, y, out) => { const L = skullAt(a, y).p, l = Math.hypot(L.x, L.z) || 1; return V(L.x + L.x / l * out, y, L.z + L.z / l * out); }, low = [-0.035, -0.01, 0.01, 0.022, 0.032, 0.045, 0.062, 0.08, 0.098, 0.112, 0.124];
     net('balaclava', 28, low.length + 1, (u, v, i, j) => {
