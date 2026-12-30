@@ -1,8 +1,8 @@
-// The soldier next to the start screen: your own full body (js/operator.js) with the rifle and sight chosen under Loadout, turning slowly, drawn as white dots on black, exactly like [1] Fine dots in menu-preview.html. Only on windows wider than 1280 px; thrown away when the mission starts, because the start screen does not come back.
+// The soldier next to the start screen: your own full body (js/operator.js) with the rifle and sight chosen under Loadout, turning slowly, drawn as white dots on black, like [1] Fine dots in menu-preview.html plus a soft glow. Only on windows wider than 1280 px; thrown away when the mission starts, because the start screen does not come back.
 // turn: seconds for one full turn. down: how far the camera looks down, in degrees. foot: lowest height you see, in metres (0.5 = knee), head: highest (the helmet ends at 1.84; more moves the soldier down). wide: metres that must fit sideways
-// white: brightness of the dots (0.93 = #ededed)
+// white: brightness of the dots (0.93 = #ededed). glow: strength of the soft light between and around the dots, like the glow of the menu text; it never changes the dots themselves
 // middle: the point they turn around lies this far from the body towards the muzzle, or the rifle would not fit
-const MODEL = { turn: 144, down: 12, foot: 0.72, head: 2.12, wide: 1.4, middle: 0.32, fps: 30, white: 0.93 };
+const MODEL = { turn: 144, down: 12, foot: 0.72, head: 2.12, wide: 1.4, middle: 0.32, fps: 30, white: 0.93, glow: 0.28 };
 // how light each texture is drawn, and how much of its pattern stays visible. The black parts are lighter than in the game, or they would vanish on a black background
 const TONES = { ownCamo: [0.44, 0.3], carrier: [0.3, 0.3], glove: [0.5, 0.2], gloveDark: [0.3, 0.2], bootTan: [0.4, 0.2], balaclava: [0.13, 0.1], gunBlack: [0.4, 0.1], gunDark: [0.34, 0.1], gunSteel: [0.5, 0.2], nvLens: [1, 0.6], ownFace: [0.5, 0.6] };
 
@@ -45,15 +45,17 @@ function makeMenuSoldier(canvas, textures) {
     g.rifle.setSight(GEAR.sight); soldier.give(g.rifle, g.held); soldier.pose('Rifle ready'); body.traverse(plain);
   }
   // second pass: one brightness per cell of the grid, compared with a fixed pattern
-  const small = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), flat = new THREE.Scene(), eye2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), dots = new THREE.ShaderMaterial({ depthTest: false, uniforms: { pic: { value: small.texture }, cell: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, white: { value: MODEL.white } },
+  const small = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), flat = new THREE.Scene(), eye2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), dots = new THREE.ShaderMaterial({ depthTest: false, uniforms: { pic: { value: small.texture }, cell: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, white: { value: MODEL.white }, glow: { value: MODEL.glow } },
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D pic; uniform vec2 cell, size; uniform float white;
+    fragmentShader: `uniform sampler2D pic; uniform vec2 cell, size; uniform float white, glow;
       float two(vec2 p) { p = mod(floor(p), 2.0); return p.x * 2.0 + p.y * 3.0 - p.x * p.y * 4.0; }      // 0 2 / 3 1
       float four(vec2 p) { return (two(p) * 4.0 + two(p / 2.0) + 0.5) / 16.0; }
       void main() { vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y), id = floor(px / cell); float v = texture2D(pic, vec2((id.x + 0.5) * cell.x / size.x, 1.0 - (id.y + 0.5) * cell.y / size.y)).r, on;
         v = clamp(v, 0.0, 1.0);
         on = step(four(id), v * 1.02 - 0.03);
-        gl_FragColor = vec4(vec3(on * white), 1.0); }` }); flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dots));
+        // average brightness around this spot, from two rings of 8 points
+        float soft = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; vec2 m = gl_FragCoord.xy / size, k = cell / size; soft += min(1.0, texture2D(pic, m + vec2(cos(a), sin(a)) * k * 2.0).r) * 0.08 + min(1.0, texture2D(pic, m + vec2(cos(a + 0.39), sin(a + 0.39)) * k * 4.5).r) * 0.045; }
+        gl_FragColor = vec4(vec3(max(on * white, soft * glow)), 1.0); }` }); flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dots));
   // a dot is as high as a line of the TV effect (tvMenu in start-game.html), so the two patterns fit together
   function size() {
     const sharp = devicePixelRatio || 1, W = Math.round(innerWidth * 0.55 * sharp), H = Math.round(innerHeight * sharp), line = Math.max(3, Math.round(innerHeight * sharp / 448));
