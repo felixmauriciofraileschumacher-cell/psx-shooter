@@ -1,5 +1,5 @@
-// Your soldier as a whole person, for the model viewer now and a view from behind later. The game itself still uses soldier.js: only trunk and legs, with the feet set back so you see them when you look down.
-// It has its own shapes, simpler than the detailed ones there; only the skeleton of hips, chest and legs is the same. The gloves come from hand.js. The four-tube night vision goggles are down and on, or folded up at the hinge on the helmet: `fold`.
+// Your soldier as a whole person, for the start screen, the model viewer and a view from behind later. While you play, soldier.js shows only trunk and legs, with the feet set back so you see them when you look down.
+// Both have the same skin, made here in shapeWhole, and the same skeleton of hips, chest and legs. The gloves come from hand.js. The four-tube night vision goggles are down and on, or folded up at the hinge on the helmet: `fold`.
 // cell: how fine the gloves are, in metres; those of the first-person view use 0.0042, which is four times as many triangles
 // arm: shoulder joint [to the side, above the hips, forward], upper and fore: metres. head: base of the skull above the hips. out and bend: how the arms are held while the skin is modelled, in radians
 const WHOLE = { arm: [0.186, 0.432, -0.008], upper: 0.295, fore: 0.265, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null, cell: 0.0082,
@@ -80,7 +80,7 @@ function makeWholeSoldier(scene, material) {
 const PNVG = { hinge: [0, 0.206, 0.1445], up: 1.8, at: [0.0275, 0.147, 0.118], apart: 0.028, turn: 0.2, long: [0.128, 0.118] };
 const PODS = [-1, 1].map(s => { const { at: [x, y, z], apart, turn: t } = PNVG, V = (...a) => new THREE.Vector3(...a), from = V(s * x, y, z), side = V(s * Math.cos(t), 0, -Math.sin(t)); return { s, side, dir: V(s * Math.sin(t), 0, Math.cos(t)), mid: from.clone().addScaledVector(side, apart / 2), tubes: [{ from, dir: V(0, 0, 1), long: PNVG.long[0] }, { from: from.clone().addScaledVector(side, apart), dir: V(s * Math.sin(2 * t), 0, Math.cos(2 * t)), long: PNVG.long[1] }] }; });
 
-// Desert camouflage for this body only: the same four colours as `camoDesert` in textures.js, but with blotches of 3 to 5 cm. Painted here with its own random numbers, so no other texture changes
+// Desert camouflage for your trunk and legs, here and when you look down: the same four colours as `camoDesert` in textures.js, but with blotches of 3 to 5 cm. Painted here with its own random numbers, so no other texture changes
 // size: metres one picture covers, pixels: along one side
 const CAMO = { size: 0.6, pixels: 104 };
 function ownCamo(out) {
@@ -93,7 +93,8 @@ function ownCamo(out) {
 
 // The whole body, built like a PS2 character: the budget goes into the outline of the body, the equipment is flat-sided with hard edges, and small things are left to the textures.
 // Its proportions are the averages of 4,082 male US soldiers (ANSUR II, 2012), scaled to 1.77 m without boots, plus 1 to 2 cm of cloth: shoulders 51 cm wide, hips 35, chest 29 x 26, waist 33 x 24, crotch at 85 cm, middle of the knee at 49; around the neck 40 cm, upper arm 36, forearm 31, thigh 63, calf 40, ankle 23. The trousers are looser than that, measured from the pictures in references/4-player-gear
-function shapeWhole() {
+// all: false = only trunk and legs, for what you see when you look down (js/soldier.js)
+function shapeWhole(all = true) {
   const { hips: H, thigh: L1, shin: L2, ankle: ANKLE, wide } = SOLDIER, tool = skinTools(SOLDIER.light), { V, clamp, ease, hill, TAU, X, Y, Z, both, net, between3, pow, column, route, along, chain, creases, finish } = tool;
   const HIPS = 0, CHEST = 1, HEAD = WHOLE_HEAD, hipY = H - 0.03, kneeY = hipY - L1, cloth = 'ownCamo', gear = 'carrier', black = 'gunBlack', dark = 'gunDark', scarf = 'gloveDark', SQ = 0.86;
 
@@ -189,6 +190,14 @@ function shapeWhole() {
     tool.W = () => [[b + 5, 1]]; { const line = [[-0.094, 0.02], [-0.08, 0.036], [-0.03, 0.043], [0.02, 0.042], [0.075, 0.05], [0.13, 0.0535], [0.18, 0.047], [0.204, 0.033]], ring = (y, k, up) => [...line.map(([z, w]) => [z, w]), ...[...line].reverse().map(([z, w]) => [z, -w])].map(([z, w]) => V(cx + z * lean + w * k, y + (z > 0.15 ? up : 0), 0.055 + (z - 0.055) * k)); facet('bootSole', [ring(0, 0.95, 0.008), ring(0.006, 1, 0.006), ring(0.032, 1, 0.002)], { shade: j => [0.7, 1.05][j] ?? 0.85 }); }
   });
 
+  // turned around at the end, because you look along -z
+  const done = () => finish().map(o => { for (const k of ['position', 'normal']) { const A = o.geometry.attributes[k]; for (let i = 0; i < A.count; i++) { A.setX(i, -A.getX(i)); A.setZ(i, -A.getZ(i)); } } o.geometry.boundingSphere.center.z *= -1; return o; });
+  if (!all) {      // no arms: a rounded end closes each shoulder
+    tool.T = new THREE.Matrix4().makeTranslation(0, H, 0); tool.W = () => [[CHEST, 1]];
+    both(s => net(cloth, 10, 3, (u, v) => { const a = u * TAU, r = Math.cos(v * 1.35); return { p: V(s * (0.158 + Math.sin(v * 1.35) * 0.038), 0.428 + Math.sin(a) * 0.066 * r, -0.01 + Math.cos(a) * 0.07 * r), uv: [u * 0.4, v * 0.1], s: 1 - 0.12 * v }; }, { cap1: 0.85 }));
+    return done();
+  }
+
   // --- arms: one sleeve from inside the shoulder to the glove ---
   both((s, k) => {
     const b = WHOLE_ARM(k), { S, E, W, fore } = armRest(s), path = route([V(s * 0.07, S.y + 0.004, S.z), S, E, W, W.clone().addScaledVector(fore, 0.03)], 0.06, Z), s1 = path.near(S), s2 = path.near(E), end = path.length - 0.03, w = q => chain(q, [[s1, 0.085, [CHEST, b, b + 1]], [s2, 0.06, [b + 1, b + 2, b + 3]]]), fold = creases(0.0062, 70, [s1 + 0.03, s2, end - 0.07], 0.075); tool.T = new THREE.Matrix4();
@@ -242,5 +251,5 @@ function shapeWhole() {
   }
   tool.W = () => [[HEAD, 1]]; block(gear, 0, 0.198, -0.152, 0.038, 0.034, 0.013, Math.PI, { shade: 1, top: 0.92 }); block(dark, 0, TOP + 0.002, -0.03, 0.013, 0.006, 0.022, 0, { shade: 1.5, cut: 0.004 });      // battery pack at the back, marker light on top
 
-  return finish().map(o => { for (const k of ['position', 'normal']) { const A = o.geometry.attributes[k]; for (let i = 0; i < A.count; i++) { A.setX(i, -A.getX(i)); A.setZ(i, -A.getZ(i)); } } o.geometry.boundingSphere.center.z *= -1; return o; });
+  return done();
 }

@@ -12,7 +12,7 @@ function makeMenuSoldier(canvas, textures) {
   function build() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power' });
   renderer.debug.checkShaderErrors = false; renderer.setPixelRatio(1); renderer.outputEncoding = THREE.LinearEncoding; renderer.setClearColor(0, 1);
-  const tex = ownCamo({ ...textures, ownFace: textures.foeFace2 }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, 1, 0.5, 20), made = {};
+  const tex = { ...textures, ownFace: textures.foeFace2 }, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, 1, 0.5, 20), made = {};
   // average brightness of a texture, so every texture can be set to the tone in TONES
   const mean = t => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 16; g.drawImage(t.image, 0, 0, 16, 16); const d = g.getImageData(0, 0, 16, 16).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; return Math.max(0.02, s / 256 / 255); };
   // light from the upper left, a weak one from the front, and one from behind that draws the edges
