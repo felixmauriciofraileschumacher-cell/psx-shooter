@@ -94,7 +94,7 @@ function makeViewmodel(world, onHurt, blood, tex) {
   const sky = new THREE.HemisphereLight(0xc8c6c4, 0x4a4038, 1.15), sun = new THREE.DirectionalLight(0xffc090, 0.85); sun.position.set(-2, 3, 1.5); scene.add(sky, sun);
   const still = m => { m.defines = { NO_SNAP: '' }; return m; }, M = c => still(new THREE.MeshLambertMaterial({ color: c, flatShading: true }));      // the gun does not wobble, so the sight stays clear
   const brass = M(0xc89a48);
-  let hold = HOLD.rifle; const skins = {}, skin = n => skins[n] ??= still(new THREE.MeshLambertMaterial({ map: tex[n], vertexColors: true, color: n === 'camoSleeve' ? 0xb4b0a8 : 0xffffff })), rifles = {}, pistol = makePistol(rigs.pistol, skin), pistolLens = makePistolLaser(rigs.pistol, skin).group.userData.beam; let rifle, selector, mag, left; const lensPic = makeLens();
+  let hold = HOLD.rifle; const skins = {}, skin = n => skins[n] ??= still(new THREE.MeshLambertMaterial({ map: tex[n], vertexColors: true, color: n === 'ownCamo' ? 0xb4b0a8 : 0xffffff })), rifles = {}, pistol = makePistol(rigs.pistol, skin), pistolLens = makePistolLaser(rigs.pistol, skin).group.userData.beam; let rifle, selector, mag, left; const lensPic = makeLens();
   // the KS-1, KS-3 or MCX: each is built the first time it is chosen, then kept
   let lent = null; const lend = on => { if (on && !lent) { lent = left.parent; root.add(left); } else if (!on && lent) { lent.add(left); lent = null; } };      // the rifle's left hand also holds the pistol's magazine
   function setRifle(kind) {
