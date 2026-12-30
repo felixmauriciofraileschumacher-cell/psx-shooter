@@ -1,11 +1,11 @@
 // Your soldier as a whole person, for the model viewer now and a view from behind later. The game itself still uses soldier.js: only trunk and legs, with the feet set back so you see them when you look down.
-// It has its own shapes, simpler than the detailed ones there; only the skeleton of hips, chest and legs is the same. The gloves come from hand.js. The four-tube night vision goggles are always down and on.
+// It has its own shapes, simpler than the detailed ones there; only the skeleton of hips, chest and legs is the same. The gloves come from hand.js. The four-tube night vision goggles are down and on, or folded up at the hinge on the helmet: `fold`.
 // cell: how fine the gloves are, in metres; those of the first-person view use 0.0042, which is four times as many triangles
 // arm: shoulder joint [to the side, above the hips, forward], upper and fore: metres. head: base of the skull above the hips. out and bend: how the arms are held while the skin is modelled, in radians
 const WHOLE = { arm: [0.186, 0.432, -0.008], upper: 0.295, fore: 0.265, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null, cell: 0.0082,
   relaxed: { fingers: [[-26, -16, -8], [-22, -14, -8], [-18, -12, -8], [-14, -10, -6]], thumb: [-6, 4, 6], along: [0.7, 0.06, -0.72] } };
-// The skeleton goes on where the one in soldier.js ends: 14 head, then for each arm: half shoulder, upper arm, half elbow, forearm. k: 0 = right, 1 = left
-const WHOLE_HEAD = 14, WHOLE_ARM = k => 15 + k * 4;
+// The skeleton goes on where the one in soldier.js ends: 14 head, then for each arm: half shoulder, upper arm, half elbow, forearm (k: 0 = right, 1 = left), 23 goggles
+const WHOLE_HEAD = 14, WHOLE_ARM = k => 15 + k * 4, WHOLE_GOGGLES = 23;
 // one arm while the skin is modelled: shoulder, elbow, wrist, facing +z with the right side at -x
 function armRest(s) {
   const V = (...a) => new THREE.Vector3(...a), { arm: [x, y, z], out, bend } = WHOLE, S = V(s * x, SOLDIER.hips + y, z), up = V(s * Math.sin(out), -Math.cos(out), 0), fore = V(s * Math.sin(out - 0.14), -Math.cos(out - 0.14), Math.tan(bend)).normalize(), E = S.clone().addScaledVector(up, WHOLE.upper);
@@ -26,6 +26,7 @@ function makeWholeSoldier(scene, material) {
     const r = armRest(s), S = turned(r.S), E = turned(r.E), W = turned(r.W), up = joint(chest, S.x, S.y - H, S.z), home = up.position.clone(), fore = joint(up, ...E.clone().sub(S).toArray()), hand = joint(fore, ...W.clone().sub(E).toArray());
     bones.push(half(chest, up.position, q => q.copy(up.quaternion)), up, half(up, fore.position, q => q.copy(fore.quaternion)), fore); return { s: -s, home, short: 0, up, fore, hand, dirs: [turned(r.up), turned(r.fore)] };      // s: 1 = right, as for the legs
   });
+  const hinge = turned(V(...PNVG.hinge)), goggles = joint(head, ...hinge.toArray()); bones.push(goggles);
   root.updateWorldMatrix(true, true); const start = root.matrixWorld.clone().invert(), skeleton = new THREE.Skeleton(bones, bones.map(b => start.clone().multiply(b.matrixWorld).invert())); let triangles = 0;
   for (const { name, geometry } of WHOLE.shape ??= shapeWhole()) { const m = new THREE.SkinnedMesh(geometry, material(name)); m.bind(skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; root.add(m); triangles += geometry.index.count / 3; }
 
@@ -38,8 +39,10 @@ function makeWholeSoldier(scene, material) {
     const side = new THREE.Group(), g = new THREE.Group(), left = arms[1], rig = handRig(skin, material, [0, 0, 0]); if (a.s > 0) side.scale.x = -1;
     g.quaternion.setFromRotationMatrix(frame(left.dirs[1], V(1, 0.1, 0)).multiply(own)); g.position.set(...HAND.wrist).applyQuaternion(g.quaternion).negate(); g.add(...rig.meshes, ...rig.bones); rig.pose(WHOLE.relaxed); lay(rig.bones); side.add(g); a.hand.add(side); a.glove = side; triangles += skin.triangles;
   }
-  // --- the goggles are on: the light of their screens, right in front of the eyes ---
-  { const glow = new THREE.MeshBasicMaterial({ color: WHOLE.glow }), disc = new THREE.CircleGeometry(0.0125, 10); glow.defines = { NO_SNAP: '' }; glow.name = 'green light'; for (const { tubes, dir } of PODS) for (const t of tubes) { const m = new THREE.Mesh(disc, glow); m.position.copy(turned(t.from.clone().addScaledVector(dir, -0.0008))); m.quaternion.setFromUnitVectors(V(0, 0, 1), turned(dir).negate()); head.add(m); } }
+  // --- the light of the goggles' screens, right in front of the eyes ---
+  const lights = []; { const glow = new THREE.MeshBasicMaterial({ color: WHOLE.glow }), disc = new THREE.CircleGeometry(0.0125, 10); glow.defines = { NO_SNAP: '' }; glow.name = 'green light'; for (const { tubes, dir } of PODS) for (const t of tubes) { const m = new THREE.Mesh(disc, glow); m.position.copy(turned(t.from.clone().addScaledVector(dir, -0.0008))).sub(hinge); m.quaternion.setFromUnitVectors(V(0, 0, 1), turned(dir).negate()); goggles.add(m); lights.push(m); } }
+  // k: 0 = in front of the eyes and on, 1 = folded up and off, as when they are not in use
+  function fold(k) { goggles.rotation.x = PNVG.up * k; for (const m of lights) m.visible = k < 0.02; }
 
   // --- posing. Everything is seen from the body: x to the right, y up, z back ---
   // two bones from A to B, bent towards pole
@@ -67,13 +70,14 @@ function makeWholeSoldier(scene, material) {
     arm(arms[0], from(r.right, RIFLE_RIGHT.bones().wrist), V(0.75, -1, 0.1)); arm(arms[1], from(r.left, r.joints.wrist.clone().add(r.grip)), V(-0.6, -1, 0));
   }
   function pose(name) { const armed = !!rifle && (name === 'Rifle ready' || name === 'Crouching'); if (rifle) rifle.group.visible = armed; for (const a of arms) { a.glove.visible = !armed; a.up.position.copy(a.home); } POSES[name](); }
-  return { root, pose, give, poses: Object.keys(POSES), triangles, hips, chest, head, arms, legs };
+  return { root, pose, give, fold, poses: Object.keys(POSES), triangles, hips, chest, head, arms, legs };
 }
 
 // The goggles, seen from the base of the skull with the face looking to +z. On each side two tubes share one housing: the inner one looks ahead, the outer one to the side, and the housing looks in between.
 // Whole goggles: about 23 cm wide and 13 long; the real ones (GPNVG-18) are listed as 21.6 x 14.3 cm. long: length of the inner and the outer tube.
 // at: where the inner tube starts, in front of the eye. apart: from there to the start of the outer one. turn: angle between each tube and its housing, in radians
-const PNVG = { at: [0.0275, 0.147, 0.118], apart: 0.028, turn: 0.2, long: [0.128, 0.118] };
+// hinge: the point on the helmet they turn around. up: how far they fold up, in radians; more, and they would touch the helmet
+const PNVG = { hinge: [0, 0.206, 0.1445], up: 1.8, at: [0.0275, 0.147, 0.118], apart: 0.028, turn: 0.2, long: [0.128, 0.118] };
 const PODS = [-1, 1].map(s => { const { at: [x, y, z], apart, turn: t } = PNVG, V = (...a) => new THREE.Vector3(...a), from = V(s * x, y, z), side = V(s * Math.cos(t), 0, -Math.sin(t)); return { s, side, dir: V(s * Math.sin(t), 0, Math.cos(t)), mid: from.clone().addScaledVector(side, apart / 2), tubes: [{ from, dir: V(0, 0, 1), long: PNVG.long[0] }, { from: from.clone().addScaledVector(side, apart), dir: V(s * Math.sin(2 * t), 0, Math.cos(2 * t)), long: PNVG.long[1] }] }; });
 
 // Desert camouflage for this body only: the same four colours as `camoDesert` in textures.js, but with blotches of 3 to 5 cm. Painted here with its own random numbers, so no other texture changes
@@ -224,7 +228,8 @@ function shapeWhole() {
   // --- night vision goggles, hung up as in the user's pictures: a wide plate on the front of the helmet, a hinge, a flat arm straight forward, a block down from it, and a long bar on top of both housings ---
   facet(black, [[0.187, 0.05], [0.216, 0.047], [0.242, 0.026], [0.27, 0.013]].map(([y, w]) => { const at = (x, off) => { const p = shell(Math.asin(clamp(x / 0.13, -1, 1)), y, off); p.x = x; return p; }; return [at(-w, -0.006), at(-w * 0.8, 0.0065), at(w * 0.8, 0.0065), at(w, -0.006)]; }), { shade: j => [1.2, 1.35, 1.5][j] ?? 1.1 });
   // the hinge, the arm, the slider on it and the block below. Slider and block sit exactly on the middle of the long bar (z 0.187), and the arm runs only 2 cm above it
-  block(black, 0, 0.206, 0.1445, 0.0215, 0.0145, 0.0115, 0, { shade: 1.5, cut: 0.006 }); block(black, 0, 0.2005, 0.182, 0.0135, 0.0028, 0.031, 0, { shade: 1.4, cut: 0.004 }); block(black, 0, 0.2045, 0.187, 0.018, 0.0055, 0.014, 0, { shade: 1.6, cut: 0.004 }); block(black, 0, 0.189, 0.187, 0.0165, 0.0095, 0.0128, 0, { shade: 1.4, cut: 0.003 });
+  block(black, 0, 0.206, 0.1445, 0.0215, 0.0145, 0.0115, 0, { shade: 1.5, cut: 0.006 }); 
+  tool.W = () => [[WHOLE_GOGGLES, 1]]; block(black, 0, 0.2005, 0.182, 0.0135, 0.0028, 0.031, 0, { shade: 1.4, cut: 0.004 }); block(black, 0, 0.2045, 0.187, 0.018, 0.0055, 0.014, 0, { shade: 1.6, cut: 0.004 }); block(black, 0, 0.189, 0.187, 0.0165, 0.0095, 0.0128, 0, { shade: 1.4, cut: 0.003 });
   both(s => facet(black, [[0.006, 0.187, 0.013], [0.05, 0.185, 0.0125], [0.089, 0.178, 0.0105]].map(([x, z, d]) => [[0.1685, -d], [0.1685, d], [0.1775, d], [0.1815, d * 0.4], [0.1815, -d]].map(([y, q]) => V(s * x, y, z + q))), { shade: 1.4 }));
   for (const { s, side, dir, mid, tubes } of PODS) {
     const T = Math.tan(PNVG.turn), hull = (t, r) => { const c = PNVG.apart / 2 + t * T; return [1, -1].flatMap(q => [-2, -1, 0, 1, 2].map(i => { const a = i * Math.PI / 4 * q; return mid.clone().addScaledVector(dir, t).addScaledVector(side, q * (c + Math.cos(a) * r)).add(V(0, Math.sin(a) * r, 0)); })); };
@@ -235,7 +240,7 @@ function shapeWhole() {
       const x = Y.clone().cross(t.dir); net('nvLens', 12, 2, (u, v, i, j) => { const a = u * TAU, k = 1 - j / 2, R = 0.0155 * k; return { p: t.from.clone().addScaledVector(t.dir, t.long - 0.0052 + 0.0025 * (1 - k * k)).addScaledVector(x, Math.cos(a) * R).add(V(0, Math.sin(a) * R, 0)), uv: [0.5 - Math.cos(a) * k * 0.33, 0.5 + Math.sin(a) * k * 0.33], s: 1.25 }; });      // glass
     }
   }
-  block(gear, 0, 0.198, -0.152, 0.038, 0.034, 0.013, Math.PI, { shade: 1, top: 0.92 }); block(dark, 0, TOP + 0.002, -0.03, 0.013, 0.006, 0.022, 0, { shade: 1.5, cut: 0.004 });      // battery pack at the back, marker light on top
+  tool.W = () => [[HEAD, 1]]; block(gear, 0, 0.198, -0.152, 0.038, 0.034, 0.013, Math.PI, { shade: 1, top: 0.92 }); block(dark, 0, TOP + 0.002, -0.03, 0.013, 0.006, 0.022, 0, { shade: 1.5, cut: 0.004 });      // battery pack at the back, marker light on top
 
   return finish().map(o => { for (const k of ['position', 'normal']) { const A = o.geometry.attributes[k]; for (let i = 0; i < A.count; i++) { A.setX(i, -A.getX(i)); A.setZ(i, -A.getZ(i)); } } o.geometry.boundingSphere.center.z *= -1; return o; });
 }
