@@ -55,8 +55,8 @@ function makeWholeSoldier(scene, material) {
     a.short = Math.max(0, wrist.distanceTo(a.up.position) - WHOLE.upper - WHOLE.fore + 0.003); const [d1, d2] = reach(a.up.position, wrist, WHOLE.upper, WHOLE.fore, pole), u = Q().setFromUnitVectors(a.dirs[0], d1), f = Q().setFromUnitVectors(a.dirs[1], d2); a.up.quaternion.copy(u); a.fore.quaternion.copy(u.invert()).multiply(f);
   }
   let rifle = null;
-  // puts a rifle from makeRifle in their hands. Its own two hands stay on it, without their forearms
-  function give(r, group, material2) { rifle = { r, group }; chest.add(group); for (const h of [r.left, r.right]) h.children.forEach(c => { if (c.isMesh && !c.isSkinnedMesh) c.visible = false; }); lighter(r.left, r.grip.toArray ? r.grip.toArray() : r.grip, HAND); lighter(r.right, [0, 0, 0], RIFLE_RIGHT); }
+  // puts a rifle from makeRifle in their hands. Its own two hands stay on it, without their forearms. Can be called again with another rifle
+  function give(r, group) { if (rifle) rifle.group.visible = false; rifle = { r, group }; chest.add(group); if (r.held) return; r.held = true; for (const h of [r.left, r.right]) h.children.forEach(c => { if (c.isMesh && !c.isSkinnedMesh) c.visible = false; }); lighter(r.left, r.grip.toArray ? r.grip.toArray() : r.grip, HAND); lighter(r.right, [0, 0, 0], RIFLE_RIGHT); }
   function lighter(hand, offset, H) { const skin = handSkin(offset, () => 1, { ...H, cell: WHOLE.cell }); hand.children.forEach(c => { if (c.isSkinnedMesh) c.geometry = c.material.name === 'glove' ? skin.cloth : skin.pads; }); }
   const POSES = {
     Standing() { hips.position.set(0.026, H - 0.017, 0); hips.rotation.set(0, 0.07, 0.05, 'YXZ'); leg(legs[0], 0.108, 0, 0.035, -0.14); leg(legs[1], -0.165, 0, -0.065, 0.3); chest.rotation.set(-0.035, -0.04, -0.066, 'YXZ'); head.rotation.set(0.02, -0.06, 0.012, 'YXZ'); for (const a of arms) arm(a, V(a.s * (a.s > 0 ? 0.292 : 0.283), -0.088, a.s > 0 ? -0.035 : -0.075), V(a.s * 0.28, 0, 1)); },      // relaxed: most of the weight on the right leg
