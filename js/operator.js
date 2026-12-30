@@ -3,7 +3,7 @@
 // cell: how fine the gloves are, in metres; those of the first-person view use 0.0042, which is four times as many triangles
 // arm: shoulder joint [to the side, above the hips, forward], upper and fore: metres. head: base of the skull above the hips. out and bend: how the arms are held while the skin is modelled, in radians
 const WHOLE = { arm: [0.186, 0.432, -0.008], upper: 0.295, fore: 0.265, head: 0.542, out: 0.62, bend: 0.32, glow: 0x7dff8a, shape: null, glove: null, cell: 0.0082,
-  relaxed: { fingers: [[-26, -16, -8], [-22, -14, -8], [-18, -12, -8], [-14, -10, -6]], thumb: [-12, -14, -8] } };
+  relaxed: { fingers: [[-26, -16, -8], [-22, -14, -8], [-18, -12, -8], [-14, -10, -6]], thumb: [-6, 4, 6], along: [0.7, 0.06, -0.72] } };
 // The skeleton goes on where the one in soldier.js ends: 14 head, then for each arm: half shoulder, upper arm, half elbow, forearm. k: 0 = right, 1 = left
 const WHOLE_HEAD = 14, WHOLE_ARM = k => 15 + k * 4;
 // one arm while the skin is modelled: shoulder, elbow, wrist, facing +z with the right side at -x
@@ -31,10 +31,12 @@ function makeWholeSoldier(scene, material) {
 
   // --- gloves: the left hand of the rifle, opened, and its mirror image ---
   const frame = (d, n) => { const D = d.clone().normalize(), N = n.clone(); N.addScaledVector(D, -N.dot(D)).normalize(); return new THREE.Matrix4().makeBasis(D, N, D.clone().cross(N)); }, own = frame(V(0.724, -0.152, -0.673), V(0.154, 0.987, -0.057)).transpose();      // where the fingers and the palm of that hand point
+  // the thumb of that hand grips around a rifle; here it lies beside the first finger
+  function lay(bones) { const [from, , , to] = HAND.grip.thumb.map(p => V(...p)), M = () => new THREE.Matrix4(), way = V(...WHOLE.relaxed.along).normalize(), m = M().makeTranslation(...from.toArray()).multiply(M().makeRotationFromQuaternion(Q().setFromUnitVectors(to.sub(from).normalize(), way))).multiply(M().makeTranslation(...from.clone().negate().toArray())); for (const b of bones.slice(13, 16)) { b.matrix.premultiply(m); b.matrixWorldNeedsUpdate = true; } }
   const skin = WHOLE.glove ??= handSkin([0, 0, 0], () => 1, { ...HAND, cell: WHOLE.cell });
   for (const a of arms) {
     const side = new THREE.Group(), g = new THREE.Group(), left = arms[1], rig = handRig(skin, material, [0, 0, 0]); if (a.s > 0) side.scale.x = -1;
-    g.quaternion.setFromRotationMatrix(frame(left.dirs[1], V(1, 0.1, 0)).multiply(own)); g.position.set(...HAND.wrist).applyQuaternion(g.quaternion).negate(); g.add(...rig.meshes, ...rig.bones); rig.pose(WHOLE.relaxed); side.add(g); a.hand.add(side); a.glove = side; triangles += skin.triangles;
+    g.quaternion.setFromRotationMatrix(frame(left.dirs[1], V(1, 0.1, 0)).multiply(own)); g.position.set(...HAND.wrist).applyQuaternion(g.quaternion).negate(); g.add(...rig.meshes, ...rig.bones); rig.pose(WHOLE.relaxed); lay(rig.bones); side.add(g); a.hand.add(side); a.glove = side; triangles += skin.triangles;
   }
   // --- the goggles are on: the light of their screens, right in front of the eyes ---
   { const glow = new THREE.MeshBasicMaterial({ color: WHOLE.glow }), disc = new THREE.CircleGeometry(0.0125, 10); glow.defines = { NO_SNAP: '' }; glow.name = 'green light'; for (const { tubes, dir } of PODS) for (const t of tubes) { const m = new THREE.Mesh(disc, glow); m.position.copy(turned(t.from.clone().addScaledVector(dir, -0.0008))); m.quaternion.setFromUnitVectors(V(0, 0, 1), turned(dir).negate()); head.add(m); } }
@@ -106,25 +108,31 @@ function shapeWhole() {
 
   // --- shirt, heights from the hips ---
   const bodyW = p => { const k = ease((p.y - H + 0.01) / 0.16); return [[HIPS, 1 - k], [CHEST, k]]; };
-  const trunk = [[-0.05, 0.166, 0.117, 0, -0.004, 0.6], [0.02, 0.163, 0.116, 0, -0.002, 0.8], [0.1, 0.158, 0.114, 0, 0.002, 0.85], [0.2, 0.163, 0.119, 0, 0.003, 0.92], [0.3, 0.172, 0.125, 0, 0.001, 0.97], [0.38, 0.178, 0.12, 0, -0.005, 1], [0.436, 0.172, 0.1, 0, -0.014, 1.03], [0.474, 0.142, 0.083, 0, -0.02, 1.04], [0.502, 0.1, 0.072, 0, -0.019, 1], [0.525, 0.07, 0.066, 0, -0.014, 0.75]], trunkAt = between3(trunk);
+  const trunk = [[-0.05, 0.166, 0.117, 0, -0.004, 0.6], [0.02, 0.163, 0.116, 0, -0.002, 0.8], [0.1, 0.158, 0.114, 0, 0.002, 0.85], [0.2, 0.163, 0.119, 0, 0.003, 0.92], [0.3, 0.172, 0.125, 0, 0.001, 0.97], [0.38, 0.179, 0.121, 0, -0.005, 1], [0.436, 0.177, 0.105, 0, -0.013, 1.03], [0.474, 0.163, 0.092, 0, -0.019, 1.04], [0.504, 0.132, 0.081, 0, -0.02, 1.03], [0.526, 0.102, 0.075, 0, -0.018, 1], [0.545, 0.074, 0.069, 0, -0.013, 0.75]], trunkAt = between3(trunk);
   const bodyAt = (a, y, off = 0) => { const [, w, d, x, z] = trunkAt(y); return V(pow(Math.sin(a), SQ) * (w + off) + x, y, pow(Math.cos(a), SQ) * (d + off) + z); }, face = a => Math.atan2(Math.sin(a) / 0.17, Math.cos(a) / 0.115) * 0.92, on = (m, a, y, w, h, d, off, o) => { const p = bodyAt(a, y, off + d); block(m, p.x, y, p.z, w, h, d, face(a), o); };
   tool.T = new THREE.Matrix4().makeTranslation(0, H, 0); tool.W = bodyW; const wrinkle = creases(0.005, 50, [0.09, 0.4], 0.1);
-  column(cloth, trunk, 24, { square: SQ, sub: 2, cap1: 0.4, push: (a, y) => wrinkle(a, y) * (y > 0.46 ? 0.2 : 1) });
-  hoop(cloth, [[0.488, 0.098, 0.08, -0.017], [0.54, 0.0795, 0.079, -0.009], [0.566, 0.0765, 0.077, -0.004], [0.566, 0.068, 0.068, -0.004], [0.545, 0.066, 0.066, -0.006]], 14, { square: 1, shade: j => [0.95, 1.08, 1.1, 0.6][j] });      // collar
+  column(cloth, trunk, 24, { square: SQ, sub: 2, cap1: 0.4, push: (a, y) => wrinkle(a, y) * (y > 0.47 ? 0.35 : 1) });
+  hoop(cloth, [[0.51, 0.105, 0.082, -0.016], [0.543, 0.083, 0.081, -0.009], [0.561, 0.079, 0.079, -0.004], [0.561, 0.069, 0.069, -0.004], [0.542, 0.066, 0.066, -0.006]], 14, { square: 1, shade: j => [0.95, 1.08, 1.1, 0.6][j] });      // collar
 
   // --- plate carrier: two flat plates, a wide belt around the sides, shoulder straps ---
-  hoop(gear, [[0.128, 0.166, 0.118, 0.002], [0.128, 0.184, 0.134, 0.002], [0.285, 0.193, 0.138, 0.002], [0.285, 0.168, 0.118, 0.002]], 14, { shade: j => [0.7, 0.95, 1.1][j], square: 0.7 });
-  const plate = s => { const row = (y, w, d, z = 0.133) => [[-w, 0], [-w, d * 0.45], [-w * 0.52, d], [w * 0.52, d], [w, d * 0.45], [w, 0]].map(([x, q]) => V(x, y, s * (z + q))); facet(gear, [row(0.098, 0.128, 0.024, 0.118), row(0.108, 0.138, 0.034, 0.118), row(0.33, 0.138, 0.036, 0.118), row(0.43, 0.092, 0.031, 0.104), row(0.438, 0.086, 0.022, 0.104)], { shade: j => [0.8, 0.98, 1.04, 1.1][j] ?? 1 }); }; plate(1); plate(-1);
-  for (const y of [0.16, 0.24, 0.32]) block(gear, 0, y, -0.1555, 0.07, 0.0125, 0.002, Math.PI, { cut: 0, shade: 1.15 }); block(gear, 0, 0.325, 0.1555, 0.07, 0.0125, 0.002, 0, { cut: 0, shade: 1.15 });      // sewn webbing
-  both(s => { strap(gear, [V(s * 0.07, 0.4, 0.131), V(s * 0.082, 0.468, 0.078), V(s * 0.088, 0.504, 0.03), V(s * 0.09, 0.51, -0.03), V(s * 0.084, 0.476, -0.09), V(s * 0.072, 0.4, -0.134)], 0.029, 0.0075, 1.06); block(black, s * 0.074, 0.407, 0.136, 0.022, 0.011, 0.005, 0, { shade: 1.2, cut: 0 }); });
+  hoop(gear, [[0.1, 0.164, 0.118, 0.002], [0.1, 0.184, 0.134, 0.002], [0.27, 0.194, 0.138, 0.002], [0.27, 0.168, 0.118, 0.002]], 14, { shade: j => [0.7, 0.95, 1.1][j], square: 0.7 });
+  const plate = s => { const row = (y, w, d, z = 0.133) => [[-w, 0], [-w, d * 0.45], [-w * 0.52, d], [w * 0.52, d], [w, d * 0.45], [w, 0]].map(([x, q]) => V(x, y, s * (z + q))); facet(gear, [row(0.074, 0.128, 0.024, 0.118), row(0.084, 0.138, 0.034, 0.118), row(0.33, 0.138, 0.036, 0.118), row(0.43, 0.092, 0.031, 0.104), row(0.438, 0.086, 0.022, 0.104)], { shade: j => [0.8, 0.98, 1.04, 1.1][j] ?? 1 }); }; plate(1); plate(-1);
+  block(gear, 0, 0.325, 0.1555, 0.07, 0.0125, 0.002, 0, { cut: 0, shade: 1.15 });      // sewn webbing
+  both(s => { strap(gear, [V(s * 0.07, 0.4, 0.131), V(s * 0.081, 0.472, 0.087), V(s * 0.086, 0.52, 0.042), V(s * 0.087, 0.544, -0.012), V(s * 0.086, 0.525, -0.072), V(s * 0.08, 0.476, -0.108), V(s * 0.072, 0.4, -0.134)], 0.029, 0.0075, 1.06); block(black, s * 0.074, 0.407, 0.136, 0.022, 0.011, 0.005, 0, { shade: 1.2, cut: 0 }); });
 
   // --- on the vest: three magazines, a flat pouch, a radio, a tourniquet; on the back a water bag with a handle ---
-  for (const x of [-0.086, 0, 0.086]) { const z = 0.168 - Math.abs(x) * 0.14, turn = x * 2.6; block(gear, x, 0.182, z, 0.0385, 0.066, 0.0165, turn, { shade: 0.95, low: 0.95 }); block(dark, x, 0.262, z - 0.001, 0.0315, 0.0155, 0.0115, turn, { shade: 1.5, cut: 0.003 }); const n = V(Math.sin(turn), 0, Math.cos(turn)), at = (y, q) => V(x, y, z).addScaledVector(n, q); strap(black, [at(0.2, 0.0185), at(0.27, 0.0155), at(0.2795, 0.004), at(0.2795, -0.009)], 0.0085, 0.0016, 1.25); }
+  for (const x of [-0.086, 0, 0.086]) { const z = 0.177 - Math.abs(x) * 0.14, turn = x * 2.6; block(gear, x, 0.163, z, 0.0395, 0.089, 0.025, turn, { shade: 0.95, low: 0.94 }); block(dark, x, 0.262, z - 0.001, 0.0315, 0.0155, 0.0115, turn, { shade: 1.5, cut: 0.003 }); const n = V(Math.sin(turn), 0, Math.cos(turn)), at = (y, q) => V(x, y, z).addScaledVector(n, q); strap(black, [at(0.185, 0.0265), at(0.25, 0.0268), at(0.279, 0.0145), at(0.2795, -0.009)], 0.0085, 0.0016, 1.25); }
   block(gear, 0, 0.375, 0.158, 0.062, 0.03, 0.0125, 0, { shade: 1.02 }); block(black, 0, 0.376, 0.1718, 0.026, 0.013, 0.0014, 0, { cut: 0, shade: 1.15 });
-  { const a = 1.27, p = bodyAt(a, 0.225, 0.045); block(gear, p.x, 0.215, p.z, 0.034, 0.066, 0.021, face(a), { shade: 0.92 }); block(black, p.x, 0.303, p.z, 0.028, 0.022, 0.016, face(a), { shade: 1.15 }); tube(black, V(p.x + 0.006, 0.325, p.z + 0.012), V(0.02, 1, -0.06), [[0, 0.0055], [0.02, 0.0055], [0.02, 0.0028], [0.15, 0.0022]], 5); tube(dark, V(p.x + 0.004, 0.325, p.z - 0.012), Y, [[0, 0.007], [0.014, 0.0065]], 6, { shade: 1.6 }); }      // radio with aerial and knob
+  { const a = 1.27, p = bodyAt(a, 0.225, 0.048); block(gear, p.x, 0.203, p.z, 0.036, 0.08, 0.025, face(a), { shade: 0.92 }); block(black, p.x, 0.303, p.z, 0.028, 0.022, 0.016, face(a), { shade: 1.15 }); tube(black, V(p.x + 0.006, 0.325, p.z + 0.012), V(0.02, 1, -0.06), [[0, 0.0055], [0.02, 0.0055], [0.02, 0.0028], [0.15, 0.0022]], 5); tube(dark, V(p.x + 0.004, 0.325, p.z - 0.012), Y, [[0, 0.007], [0.014, 0.0065]], 6, { shade: 1.6 }); }      // radio with aerial and knob
   block(dark, -0.093, 0.352, 0.1435, 0.012, 0.036, 0.0065, -0.35, { shade: 1.5 });
-  block(gear, 0, 0.235, -0.176, 0.09, 0.122, 0.022, Math.PI, { shade: 0.94, cut: 0.012, top: 0.93 }); block(gear, 0, 0.335, -0.18, 0.09, 0.024, 0.022, Math.PI, { shade: 1.12, cut: 0.012 }); both(s => block(black, s * 0.05, 0.235, -0.1995, 0.0075, 0.085, 0.0016, Math.PI, { cut: 0, shade: 1.2 }));
-  strap(gear, [V(-0.04, 0.4, -0.133), V(-0.034, 0.442, -0.142), V(0.034, 0.442, -0.142), V(0.04, 0.4, -0.133)], 0.004, 0.01, 1.15, Z);
+
+  // --- on the back: one flat pack, about 30 x 40 x 12 cm, with a lower pocket, a lid and a handle ---
+  tool.W = () => [[CHEST, 1]];
+  { const row = (y, w, d, cut = 0.03, z = -0.146) => [[-w, 0], [-w, d - cut], [cut - w, d], [w - cut, d], [w, d - cut], [w, 0]].map(([x, q]) => V(-x, y, z - q));
+    facet(gear, [row(0.088, 0.128, 0.085), row(0.112, 0.148, 0.114), row(0.3, 0.151, 0.118), row(0.42, 0.143, 0.106), row(0.482, 0.118, 0.066)], { shade: j => [0.78, 0.9, 0.97, 1.08][j] ?? 1 });
+    facet(gear, [row(0.112, 0.105, 0.014, 0.012, -0.258), row(0.128, 0.113, 0.03, 0.014, -0.258), row(0.242, 0.11, 0.029, 0.014, -0.258), row(0.262, 0.1, 0.008, 0.007, -0.258)], { shade: j => [0.85, 1.02, 1.16][j] ?? 1 });
+    facet(gear, [row(0.392, 0.15, 0.114), row(0.404, 0.15, 0.114), row(0.472, 0.13, 0.082), row(0.49, 0.1, 0.05)], { shade: j => [0.8, 1.1, 1.18][j] ?? 1 });
+    strap(gear, [V(-0.045, 0.478, -0.168), V(-0.036, 0.51, -0.172), V(0.036, 0.51, -0.172), V(0.045, 0.478, -0.168)], 0.01, 0.004, 1.15, Z); both(s => block(black, s * 0.085, 0.385, -0.256, 0.0095, 0.018, 0.0035, Math.PI, { cut: 0, shade: 1.2 })); }
 
   // --- belt with its pouches, holster at the right hip ---
   tool.W = p => { const k = 0.35 * ease((p.y - H + 0.01) / 0.16); return [[HIPS, 1 - k], [CHEST, k]]; };
@@ -164,13 +172,13 @@ function shapeWhole() {
 
   // --- arms: one sleeve from inside the shoulder to the glove ---
   both((s, k) => {
-    const b = WHOLE_ARM(k), { S, E, W, fore } = armRest(s), path = route([V(s * 0.07, S.y + 0.004, S.z), S, E, W, W.clone().addScaledVector(fore, 0.03)], 0.06, Z), s1 = path.near(S), s2 = path.near(E), end = path.length - 0.03, w = q => chain(q, [[s1, 0.085, [CHEST, b, b + 1]], [s2, 0.06, [b + 1, b + 2, b + 3]]]), fold = creases(0.0052, 80, [s1 + 0.03, s2, end - 0.05], 0.075); tool.T = new THREE.Matrix4();
-    along(cloth, path, [[0, 0.05, 0.05, 0.8], [s1 - 0.05, 0.07, 0.066, 1], [s1 + 0.01, 0.0755, 0.07, 1.05], [s1 + 0.08, 0.067, 0.064, 1], [s1 + 0.16, 0.0605, 0.059, 0.97], [s2 - 0.05, 0.053, 0.053, 0.95], [s2, 0.0525, 0.054, 0.95], [s2 + 0.07, 0.053, 0.0515, 1], [s2 + 0.15, 0.0455, 0.042, 1], [end - 0.045, 0.0375, 0.033, 0.85]], 16, { sub: 2, push: fold, w, cap0: true, off: s * 0.2 });
+    const b = WHOLE_ARM(k), { S, E, W, fore } = armRest(s), path = route([V(s * 0.07, S.y + 0.004, S.z), S, E, W, W.clone().addScaledVector(fore, 0.03)], 0.06, Z), s1 = path.near(S), s2 = path.near(E), end = path.length - 0.03, w = q => chain(q, [[s1, 0.085, [CHEST, b, b + 1]], [s2, 0.06, [b + 1, b + 2, b + 3]]]), fold = creases(0.0062, 70, [s1 + 0.03, s2, end - 0.07], 0.075); tool.T = new THREE.Matrix4();
+    along(cloth, path, [[0, 0.05, 0.05, 0.8], [s1 - 0.05, 0.07, 0.069, 1], [s1 + 0.01, 0.0755, 0.075, 1.05], [s1 + 0.08, 0.072, 0.073, 1], [s1 + 0.16, 0.0675, 0.069, 0.97], [s2 - 0.05, 0.0605, 0.063, 0.93], [s2, 0.062, 0.067, 0.97], [s2 + 0.05, 0.0605, 0.0615, 0.98], [s2 + 0.12, 0.0545, 0.052, 1], [end - 0.075, 0.049, 0.045, 1.02], [end - 0.055, 0.0455, 0.041, 0.95], [end - 0.045, 0.036, 0.031, 0.6]], 16, { sub: 2, push: fold, w, cap0: true, off: s * 0.2 });
     along(scarf, path, [[end - 0.056, 0.034, 0.028, 0.7], [end - 0.054, 0.041, 0.0355, 1.1], [end - 0.004, 0.0345, 0.0265, 1], [end + 0.024, 0.028, 0.021, 0.7]], 10, { sub: 1, w, cap1: 0.6 });      // cuff of the glove
     const side = (q, turn = 0) => { const f = path.at(q), up = f.d.clone().negate(), out = V(s, 0, 0).applyAxisAngle(up, turn); out.addScaledVector(up, -out.dot(up)).normalize(); tool.T = new THREE.Matrix4().makeBasis(up.clone().cross(out), up, out).setPosition(f.p); tool.W = () => w(q); };
-    side(s1 + 0.1); block(cloth, 0, 0, 0.062, 0.043, 0.053, 0.0075, 0, { shade: 0.92 }); block(gear, 0, 0.004, 0.0705, 0.03, 0.025, 0.0015, 0, { cut: 0, shade: 1.12 }); block(k ? black : scarf, 0, 0.004, 0.0728, 0.023, 0.0135, 0.0012, 0, { cut: 0, shade: 1.2 });      // pocket with a patch
-    side(s2, s * 0.5 + (s > 0 ? Math.PI / 2 : -Math.PI / 2)); block(gear, 0, 0, 0.05, 0.036, 0.052, 0.0125, 0, { shade: 0.95, cut: 0.011, top: 0.85, low: 0.85 });      // elbow pad
-    if (k) { side(end - 0.085); hoop(black, [[-0.011, 0.038, 0.034], [-0.011, 0.0455, 0.0425], [0.011, 0.047, 0.044], [0.011, 0.038, 0.034]], 10, { square: 1, shade: 1.1 }); block(black, 0, 0, 0.046, 0.018, 0.018, 0.005, 0, { shade: 1.4, cut: 0.002 }); block('gunLens', 0, 0, 0.0515, 0.014, 0.014, 0.0008, 0, { cut: 0 }); }      // watch
+    side(s1 + 0.1); block(cloth, 0, 0, 0.068, 0.043, 0.053, 0.0075, 0, { shade: 0.92 }); block(gear, 0, 0.004, 0.0765, 0.03, 0.025, 0.0015, 0, { cut: 0, shade: 1.12 }); block(k ? black : scarf, 0, 0.004, 0.0788, 0.023, 0.0135, 0.0012, 0, { cut: 0, shade: 1.2 });      // pocket with a patch
+    side(s2, s * 0.5 + (s > 0 ? Math.PI / 2 : -Math.PI / 2)); block(gear, 0, 0, 0.0585, 0.038, 0.052, 0.0105, 0, { shade: 0.95, cut: 0.011, top: 0.85, low: 0.85 });      // elbow pad
+    if (k) { side(end - 0.085); hoop(black, [[-0.011, 0.044, 0.04], [-0.011, 0.0535, 0.0495], [0.011, 0.0545, 0.0505], [0.011, 0.044, 0.04]], 10, { square: 1, shade: 1.1 }); block(black, 0, 0, 0.0535, 0.018, 0.018, 0.005, 0, { shade: 1.4, cut: 0.002 }); block('gunLens', 0, 0, 0.059, 0.014, 0.014, 0.0008, 0, { cut: 0 }); }      // watch
   });
 
   // --- head: a strip of face, and a black balaclava that follows the jaw and the neck into the collar. One small opening for both eyes ---
